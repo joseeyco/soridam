@@ -233,6 +233,7 @@ button.guarded:hover{filter:none}
 .cnum.cheom{color:var(--c-cheom)}
 .gstat.acc{background:var(--brand-soft);border-color:var(--brand-line)}
 .gstat.acc .v{color:var(--brand)}
+.hdr{display:inline-block;font-family:var(--sans);font-size:11px;font-weight:700;letter-spacing:0;color:var(--brand);background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:4px;padding:1px 5px;margin-right:6px;vertical-align:1px}
 .gsum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .gs{background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px 12px}
 .gs .k{font-size:11px;color:var(--ink-soft);font-weight:700}
@@ -473,6 +474,7 @@ select.inp{font-weight:500}
     <a href="#" data-page="pageTTS" onclick="goPage('pageTTS',event)"><span class="dot"></span>낭독 테스트</a>
     <a href="#" class="sub-item" data-page="pageList" data-rtype="speech" onclick="goReadTypeNav('speech',event)">연설체 연습</a>
     <a href="#" class="sub-item" data-page="pageList" data-rtype="column" onclick="goReadTypeNav('column',event)">논설체 연습</a>
+    <a href="#" class="sub-item" data-page="pageList" data-rtype="briefing" onclick="goReadTypeNav('briefing',event)">보도문 연습</a>
     <a href="#" data-page="pageHistory" onclick="goPage('pageHistory',event)"><span class="dot"></span>연습 기록</a>
     <a href="#" data-page="pageStats" onclick="goPage('pageStats',event)"><span class="dot"></span>취약 글자 통계</a>
     <a href="#" data-page="pageVocab" onclick="goPage('pageVocab',event)"><span class="dot"></span>단어장 관리</a>
@@ -847,7 +849,16 @@ select.inp{font-weight:500}
 </footer>
 <script>
 let READ_TYPE="editorial";
-const READ_LABEL={editorial:"사설",speech:"연설체",column:"논설체"};
+const READ_LABEL={editorial:"사설",speech:"연설체",column:"논설체",briefing:"보도문"};
+/* 게시글 헤더(구분 표기): 사설 · 연설문 · 논설문 · 보도문 */
+const HDR_OF={editorial:"사설",speech:"연설문",column:"논설문",briefing:"보도문"};
+/* 사설은 신문사명을 헤더로 단다 — [세계일보] 처럼 */
+function hdrOf(e){
+  if(e && e.hdr) return e.hdr;
+  if(READ_TYPE==="editorial") return (e && e.src) || "사설";
+  return HDR_OF[READ_TYPE] || "사설";
+}
+function hdrBadge(label){ return `<span class="hdr">[${esc(label||"사설")}]</span>`; }
 let _loadedReadType="";
 let _mainReload=null;
 /* ── 샘플 데이터 (실제 구현 시 매일 자동 수집·갱신) ── */
@@ -890,6 +901,7 @@ function normalizeEditorials(){
     const fitted = fitBody(e.body || "");
     if(fitted) e.body = fitted;
     e.chars = nospaceLen(e.body);
+    if(!e.hdr) e.hdr = (READ_TYPE==="editorial" ? (e.src||"사설") : HDR_OF[READ_TYPE]);
     e.lv = e.chars < 950 ? 1 : (e.chars <= 1050 ? 2 : 3);
   });
 }
@@ -913,7 +925,7 @@ function renderBoard(){
     return `
     <tr onclick="openDetail(${i})"${i===cur?' class="now"':''}>
       <td class="no">${String(e.no).padStart(2,"0")}</td>
-      <td class="title">${esc(cleanTitle(e.title))}</td>
+      <td class="title">${hdrBadge(hdrOf(e))}${esc(cleanTitle(e.title))}</td>
       <td class="src">${e.src}</td>
       <td class="chars">${e.chars}자</td>
       <td class="lv"><span class="badge">${LV[e.lv].name}</span></td>
@@ -953,7 +965,7 @@ function openDetail(i, skipPush){
   const lp=document.getElementById("listPop"); if(lp) lp.style.display="none";
   cur = i;
   const e = editorials[i];
-  document.getElementById("dNo").textContent = `${READ_LABEL[READ_TYPE]||"사설"} ${String(e.no).padStart(2,"0")}`;
+  document.getElementById("dNo").textContent = `[${hdrOf(e)}] ${String(e.no).padStart(2,"0")}`;
   document.getElementById("dTitle").textContent = cleanTitle(e.title);
   document.getElementById("dSrc").textContent = e.src;
   const dd=document.getElementById("dDate"); if(dd) dd.textContent = edDate(e);
@@ -2063,10 +2075,11 @@ function goReadTypeNav(t, ev){
   READ_TYPE=t;
   const h1=document.querySelector("#pageList .board-head h1");
   const sub=document.querySelector("#pageList .board-head .sub");
-  if(h1) h1.textContent = t==="speech" ? "연설체 연습" : t==="column" ? "논설체 연습" : "사설 연습";
-  if(sub) sub.innerHTML = t==="speech" ? "매일 갱신되는 연설문 속기 연습 지문 · 총 <b id=\"totalCount\">0</b>편"
-    : t==="column" ? "매일 갱신되는 논설문 속기 연습 지문 · 총 <b id=\"totalCount\">0</b>편"
-    : "매일 갱신되는 사설 속기 연습 지문 · 총 <b id=\"totalCount\">0</b>편";
+  if(h1) h1.textContent = t==="speech" ? "연설체 연습" : t==="column" ? "논설체 연습" : t==="briefing" ? "보도문 연습" : "사설 연습";
+  if(sub) sub.innerHTML = t==="speech" ? "매일 갱신되는 [연설문] 속기 연습 지문 · 총 <b id=\"totalCount\">0</b>편"
+    : t==="column" ? "매일 갱신되는 [논설문] 속기 연습 지문 · 총 <b id=\"totalCount\">0</b>편"
+    : t==="briefing" ? "매일 갱신되는 [보도문] 속기 연습 지문 · 총 <b id=\"totalCount\">0</b>편"
+    : "매일 갱신되는 [사설] 속기 연습 지문 · 총 <b id=\"totalCount\">0</b>편";
   goPage("pageList", ev);
   try{ if(_mainReload) _mainReload(); }catch(e){}
 }
@@ -2315,7 +2328,7 @@ function renderHistory(){
   body.innerHTML = list.map(s=>`
     <tr style="cursor:pointer" onclick="openSessDetail('${s.id}')" title="클릭하면 이 기록의 오답 상세를 봅니다">
       <td class="date">${dtTime(s.ts)}</td>
-      <td class="title">${esc(s.title||"")}</td>
+      <td class="title">${hdrBadge(s.hdr||s.src||HDR_OF[s.mode]||"사설")}${esc(s.title||"")}</td>
       <td style="text-align:center"><span class="badge">${MODE_LABEL[s.mode]||s.mode||"-"}</span>${s.retest?`<div style="font-size:10.5px;color:var(--ink-soft);margin-top:3px">재시험 ${s.round||1}회차</div>`:""}</td>
       <td style="text-align:center;font-family:var(--num);font-weight:700;color:${s.acc>=90?"var(--ok)":s.acc>=70?"var(--brand)":"var(--rose)"}">${pct1(s.acc)}%</td>
       <td style="text-align:center;font-family:var(--num);font-size:12.5px;color:var(--ink-soft)">${s.jeong||0} / ${s.oja||0} / ${s.tal||0} / ${s.cheom||0}</td>
@@ -2520,7 +2533,7 @@ function loadTts(){
   const sel = document.getElementById("ttsPick");
   if(!sel) return;
   if(!sel.options.length){
-    sel.innerHTML = editorials.map((e,i)=>`<option value="${i}">[${LV[e.lv].name}] ${String(e.no).padStart(2,"0")}. ${e.title} · ${e.chars}자</option>`).join("");
+    sel.innerHTML = editorials.map((e,i)=>`<option value="${i}">[${LV[e.lv].name}] [${hdrOf(e)}] ${String(e.no).padStart(2,"0")}. ${e.title} · ${e.chars}자</option>`).join("");
   }
   if(ttsIdx>=editorials.length) ttsIdx=0;
   sel.value = ttsIdx;
@@ -2736,7 +2749,11 @@ document.addEventListener("keydown", ev=>{
   const got=[];
   await Promise.all(days.map(async dt=>{
     try{
-      const r = await fetch(READ_TYPE==="speech"?"data/speech/"+dt+".json":READ_TYPE==="column"?"data/column/"+dt+".json":"data/"+dt+".json", {cache:"no-store"});
+      const path = READ_TYPE==="speech" ? "data/speech/"+dt+".json"
+                 : READ_TYPE==="column" ? "data/column/"+dt+".json"
+                 : READ_TYPE==="briefing" ? "data/briefing/"+dt+".json"
+                 : "data/"+dt+".json";
+      const r = await fetch(path, {cache:"no-store"});
       if(!r.ok) return;
       const j = await r.json();
       (j.picked||[]).forEach(p=>{
@@ -2748,6 +2765,7 @@ document.addEventListener("keydown", ev=>{
           title: cleanTitle(p.title),
           src: p.src || p.outlet || "",
           chars: ch,
+          hdr: p.hdr || (READ_TYPE==="editorial" ? (p.src||p.outlet||"사설") : HDR_OF[READ_TYPE]),
           body: bodyTxt,
           lv: ch < 950 ? 1 : (ch <= 1050 ? 2 : 3)
         });
