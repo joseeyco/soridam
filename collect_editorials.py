@@ -180,7 +180,7 @@ def normalize_text(t):
     t = str(t)
     t = hanja_to_ko(t)
     t = SYMBOL_RE.sub(" ", t)
-    t = t.replace("%", "퍼센트")
+    # % 기호는 본문에 그대로 노출한다 (채점 시 '퍼센트' 입력도 정답 처리)
     t = LATIN_RE.sub(lambda m: LATIN2KO[m.group(0).lower()], t)
     t = re.sub(r"\s{2,}", " ", t)
     return t
@@ -428,38 +428,39 @@ CAPTION = re.compile(r"^\s*[\[(]?\s*(사진|그래픽|일러스트|이미지|자
 
 
 # ─────────────────────────────────────────────────────────────
-# 기사가 아닌 조각 제거 (내비게이션·머리기사 목록·요약문구·브랜드 표기)
-#   예) '구글에서 서울신문 먼저 보기', '#대출규제 풍선 효과',
-#       '엠에이이아이엘 비유에스아이엔이에스에스 …'(영문 브랜드 한글 표기),
-#       '2026년 11월 28일 (토)', '1 [단독] 편의점 한다던 남편 …'(머리기사 목록),
-#       '세줄 요약', '부동산 많이 본 기사'
-#   원칙: 본문 문장은 건드리지 않는다 — 명백한 라벨/머리기사/브랜드 문구만 제거.
+# 기사가 아닌 문구 제거 (v3)
+#   ① 브랜드·홍보 문구   '구글에서 서울신문 먼저 보기', '에서 ○○ 팔로우',
+#                        '엠에이이아이엘 비유에스…', '나만의 에이아이 비서', '텔레그램'
+#   ② 섹션 라벨          '함께 보면 좋은 기사', '기사는 어떠셨나요?', '세줄 요약', '많이 본 기사'
+#   ③ 머리기사 목록      '1 매경플러스 …', '[단독] 허은아 … 사표⋯', '국민연금 3개월간 202조 증발.'
+#   ④ 날짜 머리글        '2026년 11월 28일 (토)'
+#   판정 원칙: 서술형 문장(…다/요/까/죠)이 3문장 이상 이어지는 구간만 본문으로 인정.
+#   → 머리기사·추천기사·캡션처럼 서술형으로 끝나지 않는 조각은 통째로 사라진다.
 # ─────────────────────────────────────────────────────────────
 LETTER_NAME = re.compile(
     r"^(?:에이|이|엘|비|씨|디|에프|지|에이치|아이|제이|케이|엠|엔|오|피|큐|알|에스|티|유|브이|더블유|"
     r"엑스|와이|제트|\s)+[.。]?$")
-# 두 단어 이상 붙은 브랜드·서비스 문구 — 일반 문장에 거의 나오지 않는 조합만 넣는다
 BRAND_NOISE = re.compile(
     r"(무단\s*전재|재배포\s*금지|저작권자|먼저\s*보기|에서\s*\S{0,12}\s*팔로우|"
     r"많이\s*본|인기\s*기사|추천\s*기사|관련\s*기사|주요\s*뉴스|헤드라인\s*뉴스|"
+    r"함께\s*보(?:면|실)|볼만한\s*기사|기사는\s*어떠셨|기사를\s*추천|"
     r"매경플러스|엘아이브이이|엠블록레터|콘텐츠\s*에이치유비|매의\s*부리처럼|"
     r"쉽지만\s*얕지\s*않게|나만의\s*에이아이|월가에서\s*월급|실리콘밸리\s*현장|"
     r"이미지\s*(확대|크게)|원본\s*보기|세줄\s*요약|핵심\s*요약|카드뉴스|포토뉴스|"
-    r"글자\s*크기|본문\s*듣기|기사\s*저장|스크랩하기|티오피\s*\d+)", re.I)
-# 짧은 홍보·구독 줄에만 적용 (본문 문장에 흔히 나오는 단어라 길이 제한)
+    r"글자\s*크기|본문\s*듣기|기사\s*저장|스크랩하기|티오피\s*\d+|"
+    r"^\s*(페이스북|트위터|엑스|카카오|유튜브|인스타\w*)\s*$)", re.I)
 PROMO_SHORT = re.compile(r"(텔레그램|유튜브|뉴스레터|구독하기|구독\s*신청|팔로우|앱\s*설치|바로가기)")
 HASHTAG = re.compile(r"(^|\s)#[^\s#]{2,}")
 DATELINE = re.compile(r"^\d{4}년\s*\d{1,2}월\s*\d{1,2}일")
 NUMBERED = re.compile(r"^[1-9]\d?[.)]\s")
+BANNER = re.compile(r"^\s*[\[【(（]\s*(단독|속보|종합|포토|영상|그래픽|사설|기고|칼럼|인터뷰|특징주|표)\s*[\]】)）]")
+ELLIPSIS = re.compile(r"(⋯|…|\.{3,}|·{3,})")
 SENT_END = re.compile(r"(다|요|까|죠|네|냐|자|니|오|라|세|군|음|임)[.!?\"'”’)\]」』]*$")
+PROSE_SEG = re.compile(r"[.!?\"'”’)\]」』]*$")
 
 
 def is_news_noise(seg, fragments=True):
-    """기사 본문이 아닌 조각인지 판정.
-
-    fragments=True  : 머리기사 조각·메뉴 라벨까지 제거 (사설·논설 수집용)
-    fragments=False : 명백한 브랜드·홍보 문구만 제거 (연설문 등 문단 보존)
-    """
+    """기사 본문이 아닌 조각인지 판정 (fragments=False 는 브랜드·홍보 문구만)"""
     t = seg.strip()
     if not t:
         return True
@@ -470,21 +471,31 @@ def is_news_noise(seg, fragments=True):
     n = nospace(t)
     if n <= 20 and PROMO_SHORT.search(t):
         return True
-    if fragments:
-        if NUMBERED.match(t) and n <= 110:
-            return True                                  # '2 3개월만에 …적립금.국내주식…'
-        if not SENT_END.search(t) and n <= 12:
-            return True                                  # 오피니언 / 라이프 / 티오피50
-        if not SENT_END.search(t) and n <= 45:
-            return True                                  # '3국 정보 활용 검토 논란도.'
+    if not fragments:
+        return False
+    if BANNER.match(t) or ELLIPSIS.search(t):
+        return True                                  # '[단독] … 사표⋯' 머리기사
+    if NUMBERED.match(t) and n <= 110:
+        return True                                  # '1 매경플러스 …'
+    if not SENT_END.search(t) and n <= 45:
+        return True                                  # 머리기사 조각·메뉴 라벨
+    if not SENT_END.search(t) and t.count(".") >= 1 and n <= 90:
+        return True                                  # '…증발. 리밸런싱 유예 후폭풍.'
     return False
 
 
+def _is_prose(seg):
+    t = seg.strip()
+    if is_news_noise(t):
+        return False
+    return nospace(t) >= 12 and bool(SENT_END.search(t))
+
+
 def strip_news_noise(text, fragments=True):
-    """본문이 아닌 줄·문장을 걷어낸다. 140자 넘는 한 줄은 문장 단위로 쪼개서 판정."""
+    """본문이 아닌 줄·문장 제거. 140자 넘는 한 줄은 문장 단위로 쪼개 판정한다."""
     if not text:
         return text
-    items = []          # (원래 줄 번호, 문장)
+    items = []
     for li, ln in enumerate(str(text).split("\n")):
         ln = ln.strip()
         if not ln:
@@ -499,12 +510,30 @@ def strip_news_noise(text, fragments=True):
     if not items:
         return ""
 
+    keep = [not is_news_noise(seg, fragments) for _, seg in items]
+    if fragments:
+        # 서술형 문장이 3개 이상 이어진 구간만 본문으로 인정 (머리기사·추천기사 블록 배제)
+        prose = [_is_prose(seg) for _, seg in items]
+        chain, GAP = [], 3
+        def flush(idx):
+            if idx and sum(1 for i in idx if prose[i]) >= 3:
+                for i in idx: keep[i] = prose[i]
+            idx.clear()
+        gap = 0
+        for i, p in enumerate(prose):
+            if p:
+                chain.append(i); gap = 0
+            elif chain:
+                gap += 1
+                if gap > GAP: flush(chain)
+        flush(chain)
+
     out, seen = [], set()
-    for li, seg in items:
-        if is_news_noise(seg, fragments):
+    for idx, (li, seg) in enumerate(items):
+        if not keep[idx]:
             continue
         key = re.sub(r"\s+", "", seg)[:60]
-        if key in seen:                                  # 같은 문장이 요약·본문에 중복될 때
+        if key in seen:
             continue
         seen.add(key)
         if out and out[-1][0] == li:
@@ -566,7 +595,7 @@ def extract_text(url, base_domain):
             if nospace(txt) > 300:
                 return txt
         paras = [p for p in re.findall(r"<p[^>]*>(.*?)</p>", d, re.S)
-                 if len(re.sub(r"<[^>]+>|\s", "", p)) > 30]
+                 if len(re.sub(r"<[^>]+>|\s", "", p)) > 12]
         if paras:
             txt = clean_text("\n".join(paras), html_mode=True)
             if nospace(txt) > 300:

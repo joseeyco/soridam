@@ -882,6 +882,17 @@ const LV = {
 };
 const LINE_CHARS = 25;
 function pct1(v){ return (Number(v)||0).toFixed(1); }
+/* 글자수 기준(공백 제외) — 게시판·진행 카운터·채점이 모두 이 값을 쓴다 */
+function nospaceLen(s){ return String(s==null?"":s).replace(/\s/g,"").length; }
+/* 목록에 보이는 글자수 = 실제 테스트에 쓰이는 지문(fitBody 적용 후)의 글자수 */
+function normalizeEditorials(){
+  editorials.forEach(e=>{
+    const fitted = fitBody(e.body || "");
+    if(fitted) e.body = fitted;
+    e.chars = nospaceLen(e.body);
+    e.lv = e.chars < 950 ? 1 : (e.chars <= 1050 ? 2 : 3);
+  });
+}
 /* ── 상태 ── */
 let cur = 0, lv = 1, cpm = 110, showLines = 3;
 let target = "", revealed = 0, running = false, rTimer = null, startAt = null, elapsedBase = 0, eTimer = null;
@@ -1086,9 +1097,9 @@ function syncTyperScroll(){
 ["input","keyup","click","focus"].forEach(ev=>typerEl.addEventListener(ev, syncTyperScroll));
 function updateStats(){
   const typed = document.getElementById("typer").value.replace(/\s/g,"").length;
-  const ec = document.getElementById("expCnt"); if(ec) ec.textContent = revealed;
+  const ec = document.getElementById("expCnt"); if(ec) ec.textContent = nospaceLen(target.slice(0,revealed));
   const ic = document.getElementById("inCnt"); if(ic) ic.textContent = typed;
-  const tc = document.getElementById("totCnt"); if(tc) tc.textContent = target.length;
+  const tc = document.getElementById("totCnt"); if(tc) tc.textContent = nospaceLen(target);
 }
 function updateNotes(){
   const L = LV[lv];
@@ -1180,7 +1191,7 @@ function renderPrompt(){
     }
   }
   updateStats();
-  const pb=document.getElementById("pbar"); if(pb) pb.style.width=(revealed/target.length*100)+"%";
+  const pb=document.getElementById("pbar"); if(pb) pb.style.width=(target.length?revealed/target.length*100:0)+"%";
 }
 /* 웹폰트 로딩 완료 후 폭이 달라지므로 다시 배치 (줄바꿈 어긋남 방지) */
 if(document.fonts && document.fonts.ready){
@@ -1391,7 +1402,7 @@ function toggleFull(){
   if(f.style.display==="flex"){ f.style.display="none"; return; }
   const e=editorials[cur];
   document.getElementById("fvBody").textContent=(e.body||"").replace(/\\엔/g,"\n");
-  document.getElementById("fvMeta").textContent=`${e.src} · ${e.chars}자`;
+  document.getElementById("fvMeta").textContent=`${e.src} · ${nospaceLen(fitBody(e.body||""))}자`;
   f.style.display="flex";
 }
 /* ── 탭 전환 ── */
@@ -1454,15 +1465,15 @@ function _numKorean(raw){
 }
 function normMap(s){
   const LM={A:"에이",B:"비",C:"씨",D:"디",E:"이",F:"에프",G:"지",H:"에이치",I:"아이",J:"제이",K:"케이",L:"엘",M:"엠",N:"엔",O:"오",P:"피",Q:"큐",R:"알",S:"에스",T:"티",U:"유",V:"브이",W:"더블유",X:"엑스",Y:"와이",Z:"제트"};
-  const chars=[], sp=[], oi=[];
+  const chars=[], sp=[], oi=[], oe=[];
   let last=-1;
-  const push=(str,o)=>{ for(const c of str){ chars.push(c); sp.push(false); oi.push(o); } if(str.length) last=chars.length-1; };
+  const push=(str,o,e)=>{ const en=(e==null?o+1:e); for(const c of str){ chars.push(c); sp.push(false); oi.push(o); oe.push(en); } if(str.length) last=chars.length-1; };
   let i=0;
   while(i<s.length){
     const ch=s[i];
     if(/\s/.test(ch)){ if(last>=0) sp[last]=true; i++; continue; }
     /* 퍼센트 기호는 '퍼센트'와 동일한 답으로 인정 */
-    if(ch==="%"||ch==="％"){ push("퍼센트",i); i++; continue; }
+    if(ch==="%"||ch==="％"){ push("퍼센트",i,i+1); i++; continue; }
     /* 숫자 덩어리 → 한글 읽기 (123 · 1,038 · 8.5) */
     if(/[0-9]/.test(ch)){
       let j=i, buf="";
@@ -1473,12 +1484,12 @@ function normMap(s){
         break;
       }
       const conv=_numKorean(buf);
-      if(conv) push(conv,i);
+      if(conv) push(conv,i,j);
       i=j; continue;
     }
     /* 영문은 한글 이름으로 (AI=에이아이) */
-    if(/[a-zA-Z]/.test(ch)){ const conv=LM[ch.toUpperCase()]||""; if(conv) push(conv,i); i++; continue; }
-    if(/[가-힣ㄱ-ㅎ]/.test(ch)){ push(ch,i); i++; continue; }
+    if(/[a-zA-Z]/.test(ch)){ const conv=LM[ch.toUpperCase()]||""; if(conv) push(conv,i,i+1); i++; continue; }
+    if(/[가-힣ㄱ-ㅎ]/.test(ch)){ push(ch,i,i+1); i++; continue; }
     i++;   /* 기호·문장부호는 제외 */
   }
   /* 한글 수사 표기 통일 · '일십/일백/일천/일만' 생략형 인정 */
@@ -1489,16 +1500,17 @@ function normMap(s){
       let hit=true;
       for(let q=0;q<a.length;q++) if(chars[k+q]!==a[q]){ hit=false; break; }
       if(hit){
-        const sf=sp[k+a.length-1], o0=oi[k], add=b.split("");
+        const sf=sp[k+a.length-1], o0=oi[k], e0=oe[k], add=b.split("");
         chars.splice(k,a.length,...add);
         sp.splice(k,a.length,...add.map(()=>sf));
         oi.splice(k,a.length,...add.map(()=>o0));
+        oe.splice(k,a.length,...add.map(()=>e0));
         k+=add.length;
       } else k++;
     }
   };
   REP.forEach(([a,b])=>applyRep(a,b));
-  return {t:chars.join(""), sp, oi};
+  return {t:chars.join(""), sp, oi, oe};
 }
 function norm4score(s){ return normMap(s).t; }
 /* ── 공용 채점 엔진: 정자·오자·탈자·첨자 (LCS 기반) ── */
@@ -1534,14 +1546,36 @@ function diffMarks(targetText, typedText){
   return {marks, mT, jeong, oja, tal:rtal, cheom:rcheom, accP, total, n, m};
 }
 function cnumSpan(n,c){ return `<b class="cnum ${c}">${n}</b>`; }
-function marksToHtml(marks){
-  return marks.filter(mk=>mk.t!=="del").map(mk=>{
-    const spc = mk.sp ? " " : "";
-    if(mk.t==="ok") return `<span class="d-ok">${mk.c}</span>`+spc;
-    if(mk.t==="oja") return `<span class="d-o">${mk.c}(${mk.w})</span>`+spc;
-    if(mk.t==="tal") return `<span class="d-t">${mk.c}</span>`+spc;
-    return `<span class="d-c">${mk.c}</span>`;
-  }).join("");
+function marksToHtml(marks, mT, srcText){
+  if(!mT || srcText==null) return marks.filter(mk=>mk.t!=="del").map(mk=>mk.t==="ok"?`<span class="d-ok">${mk.c}</span>`:mk.t==="oja"?`<span class="d-o">${mk.c}(${mk.w})</span>`:mk.t==="tal"?`<span class="d-t">${mk.c}</span>`:`<span class="d-c">${mk.c}</span>`).join("");
+  const out=[]; let i=0;
+  while(i<marks.length){
+    const mk=marks[i];
+    if(mk.t==="del"){ i++; continue; }
+    if(mk.t==="cheom"){
+      let w="";
+      while(i<marks.length && marks[i].t==="cheom"){ w+=marks[i].c; i++; }
+      out.push(`<span class="d-c">${esc(w)}</span>`);
+      continue;
+    }
+    if(mk.ti==null || mk.ti<0 || mT.oi==null){ out.push(`<span class="${mk.t==="ok"?"d-ok":mk.t==="oja"?"d-o":"d-t"}">${esc(mk.c)}</span>`); i++; continue; }
+    const o0=mT.oi[mk.ti], o1=(mT.oe&&mT.oe[mk.ti]!=null)?mT.oe[mk.ti]:o0+1;
+    let j=i, bad=false, wrong="", spLast=false;
+    while(j<marks.length && marks[j].ti!=null && marks[j].ti>=0 && mT.oi[marks[j].ti]===o0){
+      const m2=marks[j];
+      if(m2.t==="oja"){ bad=true; wrong+=(m2.w||""); }
+      else if(m2.t==="tal"){ bad=true; }
+      spLast=!!mT.sp[marks[j].ti];
+      j++;
+    }
+    const orig=esc(srcText.slice(o0,o1));
+    if(!bad) out.push(`<span class="d-ok">${orig}</span>`);
+    else if(wrong) out.push(`<span class="d-o">${orig}(${esc(wrong)})</span>`);
+    else out.push(`<span class="d-t">${orig}</span>`);
+    if(spLast) out.push(" ");
+    i=j;
+  }
+  return out.join("");
 }
 /* 문장 단위 분할 (틀린문장 다시치기용) */
 function splitSents(text){
@@ -1577,7 +1611,7 @@ function _gradeAllInner(){
   document.getElementById("gOja").textContent = R.oja;
   document.getElementById("gTal").textContent = R.tal;
   document.getElementById("gCheom").textContent = R.cheom;
-  document.getElementById("diffBox").innerHTML = marksToHtml(R.marks);
+  document.getElementById("diffBox").innerHTML = marksToHtml(R.marks, R.mT, target);
   if(!inRetry){ accWrong={}; accRun=0; }
   accAddWrong(R.marks);
   const sec = Math.round(elapsedBase + (startAt ? (Date.now()-startAt)/1000 : 0));
@@ -1586,12 +1620,12 @@ function _gradeAllInner(){
   const gReal=document.getElementById("gReal");
   if(gReal) gReal.textContent = realCpm;
   if(!inRetry && !isRetest){
-    firstResult={acc:R.accP, jeong:R.jeong, oja:R.oja, tal:R.tal, cheom:R.cheom, real:realCpm, html:marksToHtml(R.marks)};
+    firstResult={acc:R.accP, jeong:R.jeong, oja:R.oja, tal:R.tal, cheom:R.cheom, real:realCpm, html:marksToHtml(R.marks, R.mT, target)};
     const cb=document.getElementById("compareBox");
     if(cb){ cb.style.display="none"; cb.innerHTML=""; }
   }
   document.getElementById("gNote").textContent =
-    `연습타수 ${typedChars}타 · 총글자수 ${targetChars}자 · 실측 ${realCpm}자/분(연습타수÷걸린 시간) · 정확도 = 정자 ÷ (정자+오자+탈자+첨자) × 100 · 기호·문장부호는 제외하며, %는 '퍼센트', 영문은 한글 이름(AI=에이아이), 숫자는 한글 읽기(137=백삼십칠)로 바꿔 비교합니다. 띄어쓰기는 원문 기준으로 표시합니다.`;
+    `연습타수 ${typedChars}타 · 총글자수 ${targetChars}자 · 실측 ${realCpm}자/분(연습타수÷걸린 시간) · 정확도 = 정자 ÷ (정자+오자+탈자+첨자) × 100 · 기호·문장부호는 제외하며, %는 기호 그대로 두되 '퍼센트'로 입력해도 정답, 영문은 한글 이름(AI=에이아이), 숫자는 한글 읽기(137=백삼십칠)로 바꿔 비교합니다. 띄어쓰기는 원문 기준으로 표시합니다.`;
   document.getElementById("grading").classList.add("show");
   showTestUI(false);   /* 채점 후 스크립트·테스트창 감춤 → 결과만 노출 */
   document.getElementById("grading").scrollIntoView({behavior:"smooth", block:"nearest"});
@@ -1875,7 +1909,7 @@ function gradeRetry(){
   if(!typed.trim()){ showToast("먼저 문장을 입력해 주세요"); return; }
   retryStop(true);
   const R = diffMarks(retryTarget, typed);
-  document.getElementById("retryDiffBox").innerHTML = marksToHtml(R.marks);
+  document.getElementById("retryDiffBox").innerHTML = marksToHtml(R.marks, R.mT, retryTarget);
   accAddWrong(R.marks);
   const tsec = (rtFirst && rtLast) ? (rtLast-rtFirst)/1000 : 0;
   const speed = tsec>=3 ? Math.round(R.m/(tsec/60)) : 0;
@@ -1963,6 +1997,7 @@ function initToday(){
   if(chip) chip.textContent = `${fmtDate(d)} (${wd})`;
 }
 initToday();
+normalizeEditorials();
 renderBoard();
 target = fitBody(editorials[0].body || editorials[0].body);
 buildSpeedButtons();
@@ -2740,6 +2775,7 @@ document.addEventListener("keydown", ev=>{
   editorials.forEach((e,i)=>e.no=i+1);
   editorials.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
   cur = 0; ttsIdx = 0;
+  normalizeEditorials();
   renderBoard(); renderRail();
   const sel = document.getElementById("ttsPick"); if(sel) sel.innerHTML = "";
   loadTts(); resetAll(); updateFootStat();
