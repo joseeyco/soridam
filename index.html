@@ -2004,7 +2004,11 @@ function fitBody(raw){
 }
 /* 제목에서 [사설]·[기고] 등 괄호 문구 제거 — 신문사는 별도 표기 */
 function cleanTitle(t){
-  return String(t||"").replace(/^\s*[\[【(]\s*(사설|기고|논설|칼럼|단상|시평)\s*[\]】)]\s*/,"").replace(/\s*[\[【]\s*사설\s*[\]】]\s*$/,"").trim();
+  /* 헤더 배지([신문사명] 등)가 앞에 붙으므로, 제목 자체의 선두 대괄호 라벨은
+     모두 제거해 중복 표기를 막는다 ([매일경제] [매일경제] 제목 방지) */
+  let s=String(t||"").trim();
+  while(/^\s*[\[【][^\]】]*[\]】]/.test(s)) s=s.replace(/^\s*[\[【][^\]】]*[\]】]\s*/,"").trim();
+  return s.replace(/^\s*[\(（]\s*(사설|기고|논설|칼럼|단상|시평)\s*[\)）]\s*/,"").replace(/\s*[\[【]\s*사설\s*[\]】]\s*$/,"").trim();
 }
 function resetAll(){
   drillMode=false; testStarted=false;
