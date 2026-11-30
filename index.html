@@ -1476,14 +1476,15 @@ function _numKorean(raw){
   return out;
 }
 function normMap(s){
+  s = String(s).normalize("NFC");   /* 한글 조합형·분해형 혼용으로 인한 오판 방지 */
   const LM={A:"에이",B:"비",C:"씨",D:"디",E:"이",F:"에프",G:"지",H:"에이치",I:"아이",J:"제이",K:"케이",L:"엘",M:"엠",N:"엔",O:"오",P:"피",Q:"큐",R:"알",S:"에스",T:"티",U:"유",V:"브이",W:"더블유",X:"엑스",Y:"와이",Z:"제트"};
-  const chars=[], sp=[], oi=[], oe=[];
+  const chars=[], sp=[], oi=[], oe=[];   /* sp: 0=공백없음 1=공백 2=줄바꿈 */
   let last=-1;
-  const push=(str,o,e)=>{ const en=(e==null?o+1:e); for(const c of str){ chars.push(c); sp.push(false); oi.push(o); oe.push(en); } if(str.length) last=chars.length-1; };
+  const push=(str,o,e)=>{ const en=(e==null?o+1:e); for(const c of str){ chars.push(c); sp.push(0); oi.push(o); oe.push(en); } if(str.length) last=chars.length-1; };
   let i=0;
   while(i<s.length){
     const ch=s[i];
-    if(/\s/.test(ch)){ if(last>=0) sp[last]=true; i++; continue; }
+    if(/\s/.test(ch)){ if(last>=0) sp[last]=(ch==="\n"||ch==="\r")?2:(sp[last]||1); i++; continue; }
     /* 퍼센트 기호는 '퍼센트'와 동일한 답으로 인정 */
     if(ch==="%"||ch==="％"){ push("퍼센트",i,i+1); i++; continue; }
     /* 숫자 덩어리 → 한글 읽기 (123 · 1,038 · 8.5) */
@@ -1522,71 +1523,107 @@ function normMap(s){
     }
   };
   REP.forEach(([a,b])=>applyRep(a,b));
-  return {t:chars.join(""), sp, oi, oe};
+  return {t:chars.join(""), sp, oi, oe, src:s};
 }
 function norm4score(s){ return normMap(s).t; }
-/* ── 공용 채점 엔진: 정자·오자·탈자·첨자 (LCS 기반) ── */
+/* ── 공용 채점 엔진: 정자·오자·탈자·첨자 (Levenshtein 정렬 기반) ──
+   LCS + 뒤에서부터 짝짓기 방식은 탈자·첨자가 멀리 떨어진 경우 엉뚱한 곳이
+   오자로 묶혀 건너뛰기가 발생했으므로, 치환(오자) 비용 1인 편집거리 정렬로
+   바꿔 오자는 틀린 위치에서 바로 잡히도록 한다. */
 function diffMarks(targetText, typedText){
   const mT = normMap(targetText), uT = normMap(typedText);
   const tN = [...mT.t], mN = [...uT.t];
   const n = tN.length, m = mN.length;
   const dp = Array.from({length:n+1},()=>new Uint16Array(m+1));
-  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--)
-    dp[i][j] = tN[i]===mN[j] ? dp[i+1][j+1]+1 : Math.max(dp[i+1][j], dp[i][j+1]);
-  const marks = []; let i=0,j=0,jeong=0;
-  while(i<n && j<m){
-    if(tN[i]===mN[j]){ jeong++; marks.push({c:tN[i],t:"ok",sp:mT.sp[i],ti:i}); i++; j++; }
-    else if(dp[i+1][j] >= dp[i][j+1]){ marks.push({c:tN[i],t:"tal",sp:mT.sp[i],ti:i}); i++; }
-    else { marks.push({c:mN[j],t:"cheom",ti:-1}); j++; }
+  for(let i=1;i<=n;i++) dp[i][0]=i;
+  for(let j=1;j<=m;j++) dp[0][j]=j;
+  for(let i=1;i<=n;i++) for(let j=1;j<=m;j++)
+    dp[i][j] = tN[i-1]===mN[j-1] ? dp[i-1][j-1]
+             : 1 + Math.min(dp[i-1][j-1], dp[i-1][j], dp[i][j-1]);
+  const marks=[]; let i=n, j=m;
+  const rawOf=(uMap,u)=> (uMap.oi[u]!=null&&uMap.oe[u]!=null) ? uMap.src.slice(uMap.oi[u],uMap.oe[u]) : "";
+  while(i>0||j>0){
+    if(i>0&&j>0&&tN[i-1]===mN[j-1]){
+      marks.push({c:tN[i-1],t:"ok",sp:mT.sp[i-1],ti:i-1,ui:j-1}); i--; j--;
+    }
+    else if(i>0&&j>0&&dp[i][j]===dp[i-1][j-1]+1){
+      const ti=i-1, ui=j-1;
+      marks.push({c:tN[ti],t:"oja",w:rawOf(uT,ui),sp:mT.sp[ti],ti,ui}); i--; j--;
+    }
+    else if(i>0&&dp[i][j]===dp[i-1][j]+1){
+      marks.push({c:tN[i-1],t:"tal",sp:mT.sp[i-1],ti:i-1}); i--;
+    }
+    else { const ui=j-1; marks.push({c:mN[ui],t:"cheom",r:rawOf(uT,ui),ti:-1,ui}); j--; }
   }
-  while(i<n){ marks.push({c:tN[i],t:"tal",sp:mT.sp[i],ti:i}); i++; }
-  while(j<m){ marks.push({c:mN[j],t:"cheom",ti:-1}); j++; }
-  let tal=0, cheom=0;
-  marks.forEach(mk=>{ if(mk.t==="tal") tal++; else if(mk.t==="cheom") cheom++; });
-  const oja = Math.min(tal, cheom);
-  const talIdx=[], cheomIdx=[];
-  marks.forEach((mk,k)=>{ if(mk.t==="tal") talIdx.push(k); if(mk.t==="cheom") cheomIdx.push(k); });
-  for(let x=0;x<oja;x++){
-    const tk=talIdx[talIdx.length-1-x], ck=cheomIdx[cheomIdx.length-1-x];
-    marks[tk]={c:marks[tk].c,t:"oja",w:marks[ck].c,sp:marks[tk].sp,ti:marks[tk].ti};
-    marks[ck].t="del";
+  marks.reverse();
+  /* 오·탈·첨은 원문 글자(또는 입력 글자) '단위'로 센다 — 숫자·영문·%가
+     한글 표기로 여러 글자로 늘어나도 같은 단위면 1건 */
+  let jeong=0, oja=0, tal=0, cheom=0;
+  const unitOf=(a)=> a.t==="cheom"
+    ? "u"+(uT.oi[a.ui]!=null?uT.oi[a.ui]:"?")+"_"+(uT.oe[a.ui]!=null?uT.oe[a.ui]:"?")
+    : (mT.oi[a.ti]+"_"+mT.oe[a.ti]);
+  for(let k=0;k<marks.length;k++){
+    const mk=marks[k];
+    if(mk.t==="ok"){ jeong++; continue; }
+    if(mk.t==="del") continue;
+    const prev=marks[k-1];
+    const dup = prev && prev.t===mk.t && unitOf(prev)===unitOf(mk);   /* 같은 단위 연속 → 1건 */
+    if(dup) continue;
+    if(mk.t==="oja") oja+=1;
+    else if(mk.t==="tal") tal+=1;
+    else if(mk.t==="cheom") cheom+=1;
   }
-  let rtal=0, rcheom=0;
-  marks.forEach(mk=>{ if(mk.t==="tal") rtal++; else if(mk.t==="cheom") rcheom++; });
-  const total = jeong+oja+rtal+rcheom;
+  const total = jeong+oja+tal+cheom;
   const accP = total ? Math.round(jeong/total*1000)/10 : 0;
-  return {marks, mT, jeong, oja, tal:rtal, cheom:rcheom, accP, total, n, m};
+  return {marks, mT, uT, jeong, oja, tal, cheom, accP, total, n, m, rawTyped:String(typedText)};
 }
 function cnumSpan(n,c){ return `<b class="cnum ${c}">${n}</b>`; }
-function marksToHtml(marks, mT, srcText){
-  if(!mT || srcText==null) return marks.filter(mk=>mk.t!=="del").map(mk=>mk.t==="ok"?`<span class="d-ok">${mk.c}</span>`:mk.t==="oja"?`<span class="d-o">${mk.c}(${mk.w})</span>`:mk.t==="tal"?`<span class="d-t">${mk.c}</span>`:`<span class="d-c">${mk.c}</span>`).join("");
-  const out=[]; let i=0;
+function marksToHtml(marks, mT, srcText, R){
+  const uT = R ? R.uT : null, typed = R ? R.rawTyped : null;
+  const src = (mT && mT.src) ? mT.src : srcText;
+  /* 첨자·오자 표기는 정규화된 글자가 아니라 실제 입력한 원문으로 보여준다 */
+  const typedRaw = ui => (uT && typed && uT.oi[ui]!=null && uT.oe[ui]!=null) ? typed.slice(uT.oi[ui], uT.oe[ui]) : "";
+  if(!mT || src==null) return marks.filter(mk=>mk.t!=="del").map(mk=>mk.t==="ok"?`<span class="d-ok">${mk.c}</span>`:mk.t==="oja"?`<span class="d-o">${mk.c}(${esc(mk.w||"")})</span>`:mk.t==="tal"?`<span class="d-t">${mk.c}</span>`:`<span class="d-c">${esc(mk.r||mk.c)}</span>`).join("");
+  const out=[]; let i=0, srcPos=0;
+  const takeSrc=(o0,o1)=>{ if(o0>srcPos) out.push(`<span class="d-ok">${esc(src.slice(srcPos,o0))}</span>`); if(o1>srcPos) srcPos=o1; };
   while(i<marks.length){
     const mk=marks[i];
     if(mk.t==="del"){ i++; continue; }
     if(mk.t==="cheom"){
-      let w="";
-      while(i<marks.length && marks[i].t==="cheom"){ w+=marks[i].c; i++; }
+      let w="", lastUnit="";
+      while(i<marks.length && marks[i].t==="cheom"){
+        const r=marks[i].r||marks[i].c;
+        const u = uT ? (uT.oi[marks[i].ui]+"_"+uT.oe[marks[i].ui]) : i;
+        if(u!==lastUnit){ w+=r; lastUnit=u; }
+        i++;
+      }
       out.push(`<span class="d-c">${esc(w)}</span>`);
       continue;
     }
     if(mk.ti==null || mk.ti<0 || mT.oi==null){ out.push(`<span class="${mk.t==="ok"?"d-ok":mk.t==="oja"?"d-o":"d-t"}">${esc(mk.c)}</span>`); i++; continue; }
     const o0=mT.oi[mk.ti], o1=(mT.oe&&mT.oe[mk.ti]!=null)?mT.oe[mk.ti]:o0+1;
-    let j=i, bad=false, wrong="", spLast=false;
+    let j=i, bad=false, wrong="", wrongUnit="", spLast=false;
     while(j<marks.length && marks[j].ti!=null && marks[j].ti>=0 && mT.oi[marks[j].ti]===o0){
       const m2=marks[j];
-      if(m2.t==="oja"){ bad=true; wrong+=(m2.w||""); }
+      if(m2.t==="oja"){
+        bad=true;
+        const u=uT ? (uT.oi[m2.ui]+"_"+uT.oe[m2.ui]) : m2.ui;
+        if(u!==wrongUnit){ wrong+=(m2.w||""); wrongUnit=u; }
+      }
       else if(m2.t==="tal"){ bad=true; }
       spLast=!!mT.sp[marks[j].ti];
       j++;
     }
-    const orig=esc(srcText.slice(o0,o1));
+    const orig=esc(src.slice(o0,o1));
+    takeSrc(o0,o1);
     if(!bad) out.push(`<span class="d-ok">${orig}</span>`);
     else if(wrong) out.push(`<span class="d-o">${orig}(${esc(wrong)})</span>`);
     else out.push(`<span class="d-t">${orig}</span>`);
-    if(spLast) out.push(" ");
+    if(spLast===2) out.push("\n");
+    else if(spLast===1) out.push(" ");
     i=j;
   }
+  if(srcPos<src.length) out.push(`<span class="d-ok">${esc(src.slice(srcPos))}</span>`);
   return out.join("");
 }
 /* 문장 단위 분할 (틀린문장 다시치기용) */
@@ -1623,7 +1660,7 @@ function _gradeAllInner(){
   document.getElementById("gOja").textContent = R.oja;
   document.getElementById("gTal").textContent = R.tal;
   document.getElementById("gCheom").textContent = R.cheom;
-  document.getElementById("diffBox").innerHTML = marksToHtml(R.marks, R.mT, target);
+  document.getElementById("diffBox").innerHTML = marksToHtml(R.marks, R.mT, target, R);
   if(!inRetry){ accWrong={}; accRun=0; }
   accAddWrong(R.marks);
   const sec = Math.round(elapsedBase + (startAt ? (Date.now()-startAt)/1000 : 0));
@@ -1632,12 +1669,12 @@ function _gradeAllInner(){
   const gReal=document.getElementById("gReal");
   if(gReal) gReal.textContent = realCpm;
   if(!inRetry && !isRetest){
-    firstResult={acc:R.accP, jeong:R.jeong, oja:R.oja, tal:R.tal, cheom:R.cheom, real:realCpm, html:marksToHtml(R.marks, R.mT, target)};
+    firstResult={acc:R.accP, jeong:R.jeong, oja:R.oja, tal:R.tal, cheom:R.cheom, real:realCpm, html:marksToHtml(R.marks, R.mT, target, R)};
     const cb=document.getElementById("compareBox");
     if(cb){ cb.style.display="none"; cb.innerHTML=""; }
   }
   document.getElementById("gNote").textContent =
-    `연습타수 ${typedChars}타 · 총글자수 ${targetChars}자 · 실측 ${realCpm}자/분(연습타수÷걸린 시간) · 정확도 = 정자 ÷ (정자+오자+탈자+첨자) × 100 · 기호·문장부호는 제외하며, %는 기호 그대로 두되 '퍼센트'로 입력해도 정답, 영문은 한글 이름(AI=에이아이), 숫자는 한글 읽기(137=백삼십칠)로 바꿔 비교합니다. 띄어쓰기는 원문 기준으로 표시합니다.`;
+    `연습타수 ${typedChars}타 · 총글자수 ${targetChars}자 · 실측 ${realCpm}자/분(연습타수÷걸린 시간) · 정확도 = 정자 ÷ (정자+오자+탈자+첨자) × 100 · 기호·문장부호는 채점에서 제외하되 결과지에는 그대로 표시하며, %는 '퍼센트'로 입력해도 정답, 영문은 한글 이름(AI=에이아이), 숫자는 한글 읽기(137=백삼십칠)로 바꿔 비교합니다. 띄어쓰기와 줄바꿈은 원문 기준으로 표시합니다.`;
   document.getElementById("grading").classList.add("show");
   showTestUI(false);   /* 채점 후 스크립트·테스트창 감춤 → 결과만 노출 */
   document.getElementById("grading").scrollIntoView({behavior:"smooth", block:"nearest"});
@@ -1921,7 +1958,7 @@ function gradeRetry(){
   if(!typed.trim()){ showToast("먼저 문장을 입력해 주세요"); return; }
   retryStop(true);
   const R = diffMarks(retryTarget, typed);
-  document.getElementById("retryDiffBox").innerHTML = marksToHtml(R.marks, R.mT, retryTarget);
+  document.getElementById("retryDiffBox").innerHTML = marksToHtml(R.marks, R.mT, retryTarget, R);
   accAddWrong(R.marks);
   const tsec = (rtFirst && rtLast) ? (rtLast-rtFirst)/1000 : 0;
   const speed = tsec>=3 ? Math.round(R.m/(tsec/60)) : 0;
