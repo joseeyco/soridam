@@ -431,6 +431,107 @@ def bing_items(domain):
 # ─────────────────────────────────────────────────────────────
 # 본문 추출 (HTML 파서) + 광고/인쇄 등 UI 문구 제거
 # ─────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# v6.1 원천 차단 — 추천기사 유입 '프로토콜' 자체를 제거
+#
+#  확인된 유입 경로 (국민일보 사례)
+#    div.article_view                 ← GENERIC_MARKER 가 여기를 본문으로 잡음
+#      ├ div#article.article_content  ← 실제 사설 본문
+#      └ section.article_rank         ← 추천/많이본 기사 (여기가 오염원)
+#          div.tab_content
+#            div#pol.rank_box
+#              div.card > div.card_body > div.tit > a[href=/article/…]
+#
+#  → 클래스 이름 키워드만으로는 도메인마다 이름이 달라 뚫린다.
+#    그래서 두 가지 '구조 규칙'으로 페이지 단계에서 잘라낸다.
+#      규칙 A(컨테이너): 이름에 rank/popular/most/related/… 가 붙은 블록은 통째로 제거
+#      규칙 B(링크 밀도): 자식 블록이 '다른 기사로 가는 링크 3개 이상 + 짧은 텍스트'면
+#                        그 블록은 목록형 추천 모듈이므로 제거 (도메인 무관)
+# ─────────────────────────────────────────────────────────────
+NOISE_CONTAINER = re.compile(
+    r"(?:^|[-_\s])(?:rank|rank_box|ranking|rank_list|article_rank|tab_content|most_view|mostview|"
+    r"most_read|best|bestnews|popular|hot|hotnews|related|relate|recommend|issue|keyword|"
+    r"card_list|news_list|list_news|headline|article_list|sub_article|reporter_list|"
+    r"newsletter|subscribe)(?:$|[-_\s\d])", re.I)
+TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>")
+A_HREF = re.compile(r"<a\b[^>]*?href=[\"']([^\"']+)[\"']", re.I)
+SPAN_TAGS = ("div", "section", "aside", "ul", "ol", "li", "dl", "table", "article", "nav")
+
+
+def _tag_spans(html):
+    """태그 스택으로 (start, end, tag, attrs) 구간 목록을 만든다. 중첩 태그 정확 처리."""
+    spans, stack = [], []
+    for m in TAG_OPEN.finditer(html):
+        closing, tag, attrs = m.group(1) == "/", m.group(2).lower(), m.group(3)
+        if tag in VOID_TAGS or attrs.rstrip().endswith("/"):
+            continue
+        if not closing:
+            stack.append((tag, m.start(), attrs))
+            continue
+        for i in range(len(stack) - 1, -1, -1):
+            if stack[i][0] == tag:
+                _, st, at = stack.pop(i)
+                del stack[i + 1:]
+                spans.append((st, m.end(), tag, at))
+                break
+    return spans
+
+
+def _apply_removals(html, spans):
+    """겹치는 제거 구간은 바깥 것만 남기고 잘라낸다."""
+    if not spans:
+        return html
+    spans = sorted(spans)
+    merged, last_end = [], -1
+    for s, e in spans:
+        if s >= last_end:
+            merged.append((s, e))
+            last_end = e
+    out, prev = [], 0
+    for s, e in merged:
+        out.append(html[prev:s])
+        prev = e
+    out.append(html[prev:])
+    return "".join(out)
+
+
+def prune_noise_blocks(html, page_url=""):
+    """추천기사·많이본기사 유입을 페이지 단계에서 원천 제거한다."""
+    if not html:
+        return html
+    spans = _tag_spans(html)
+    page_path = urllib.parse.urlsplit(page_url).path.rstrip("/") if page_url else ""
+    kill = []
+    for st, en, tag, attrs in spans:
+        if tag not in SPAN_TAGS:
+            continue
+        if NOISE_CONTAINER.search(attrs):                      # 규칙 A
+            kill.append((st, en))
+            continue
+        chunk = html[st:en]
+        if len(chunk) > 60000:
+            continue
+        hrefs = A_HREF.findall(chunk)
+        if len(hrefs) < 3:                                     # 규칙 B
+            continue
+        others = 0
+        for h in hrefs:
+            try:
+                hp = urllib.parse.urlsplit(urllib.parse.urljoin(page_url or "http://x/", H.unescape(h))).path.rstrip("/")
+            except Exception:
+                continue
+            if page_path and hp == page_path:
+                continue
+            if re.search(r"/(?:article|arti|news|view|read)", hp):
+                others += 1
+        if others < 3:
+            continue
+        txt = re.sub(r"<[^>]+>", " ", chunk)
+        if nospace(txt) <= 200:
+            kill.append((st, en))
+    return _apply_removals(html, kill)
+
+
 def decode_page(url):
     raw = fetch(url, 25)
     for enc in ("utf-8", "euc-kr", "cp949"):
@@ -703,6 +804,7 @@ def extract_text(url, base_domain):
         if not re.search(rf"https?://(www\.)?([a-z0-9-]+\.)*{re.escape(base_domain)}(/|$)", url):
             return None
         d = decode_page(url)
+        d = prune_noise_blocks(d, url)          # v6.1 추천기사 모듈 원천 제거
         jb = jsonld_body(d)
         if jb:
             txt = clean_text(jb, html_mode=bool(re.search(r"</?(p|br|div|span)\b", jb)))
