@@ -1,5 +1,15 @@
 # -*- coding: utf-8 -*-
-"""소담 사설 자동수집기 v5 — 무료 Bing News RSS 기반 (GitHub Actions 매일 04:00 KST 실행용)
+"""소담 사설 자동수집기 v6 — 무료 Bing News RSS 기반 (GitHub Actions 매일 04:00 KST 실행용)
+
+v6 변경점 (v5 대비) — 데이터 검증에서 확인된 5개 결함 대응
+ ① 편수 보증     : 미달 시 '미사용 신문사'로만 보충. 10편 미만이면 exit code 1 + JSON "incomplete": true
+                   (기존에는 조용히 8~9편을 커밋해 4일치가 모자랐음)
+ ② 꼬리 오염 제거 : 추천기사·관련기사 제목이 본문 뒤에 붙는 문제 → 도메인별 컨테이너 스킵(SKIP_ATTR_EXTRA)
+                   + trim_tail() 이중 방어. 앞머리 요약 조각도 trim_head() 로 제거
+ ③ 분량 하한 고정 : 보충(relaxed) 단계에서도 700자 하한 유지 (기존 300/150자까지 완화 → 434자 사설 유입)
+ ④ 신문사 1편 룰  : relaxed_fill 이 이미 뽑힌 신문사를 건너뛰지 않던 버그 수정 (중복 9일 발생 원인)
+ ⑤ 발행일 검증    : pub 이 미래이거나 48시간 초과면 후보 제외(pub_ok). JSON 에 collected_at/count 기록
+유지: [신문사] 제목 헤더 · 길이 오름차순 1~10번
 
 v5 변경점 (v4 대비)
  1) 700 ~ 1,099자(공백 제외)  : 1,100자 이상이면 버리지 않고 '문장 단위 자동발췌'로 맞춤
@@ -57,6 +67,19 @@ OUTLETS = {  # 이름: bing 쿼리/허용 도메인
     "뉴시스": "newsis.com",
     "아시아경제": "asiae.co.kr",
     "이데일리": "edaily.co.kr",
+    # v6: 신문사 풀 확대 (10편 확보 실패로 8~9편만 커밋되던 문제 완화)
+    "한국일보": "hankookilbo.com",
+    "파이낸셜뉴스": "fnnews.com",
+    "머니투데이": "mt.co.kr",
+    "서울경제": "sedaily.com",
+    "조선비즈": "biz.chosun.com",
+    "오마이뉴스": "ohmynews.com",
+    "데일리안": "dailian.co.kr",
+    "시사저널": "sisajournal.com",
+    "국제신문": "kookje.co.kr",
+    "매일신문": "imaeil.com",
+    "부산일보": "busan.com",
+    "노컷뉴스": "nocutnews.co.kr",
 }
 
 
@@ -252,6 +275,86 @@ def polish_text(t):
     return re.sub(r"\s{2,}", " ", body).strip()
 
 
+# ─────────────────────────────────────────────────────────────
+# v6: 본문 앞뒤 오염(앞머리 요약 조각 · 추천기사 꼬리) 제거
+# ─────────────────────────────────────────────────────────────
+TERM = re.compile(r"[.!?…\"'”’)\]」』】]$")
+
+
+def _sent_list(text):
+    out = []
+    for ln in str(text).split("\n"):
+        ln = ln.strip()
+        if not ln:
+            continue
+        for s in SENT_SPLIT.split(ln):
+            s = s.strip()
+            if s:
+                out.append(s)
+    return out
+
+
+def trim_head(text):
+    """앞머리: 문장부호 없이 끊긴 짧은 줄(소제목·요약 잔여)이 본문 첫 줄에 붙은 경우 제거.
+       반드시 polish_text 이전(원문 상태)에 적용한다."""
+    lines = [l for l in str(text).split("\n") if l.strip()]
+    while len(lines) > 1:
+        head = lines[0].strip()
+        if nospace(head) <= 45 and not re.search(r"[.!?…,·\"'”’)\]」』]", head):
+            lines.pop(0)
+        else:
+            break
+    return "\n".join(lines)
+
+
+def trim_tail(text):
+    """뒷머리: 추천·관련기사 제목이 이어붙은 경우 잘라낸다.
+
+    ① 마지막 문장이 종결부호 없이 끊긴 짧은 조각(추천기사 잔여물) → 제거
+    ② 앞 8문장 평균이 45자 이상일 때, 평균의 55% 이하(최소 38자) 문장이 2개 이상 연속 → 그 구간 제거
+    """
+    sents = _sent_list(text)
+    dropped = False
+    if len(sents) > 3 and not TERM.search(sents[-1]) and nospace(sents[-1]) <= 80:
+        sents, dropped = sents[:-1], True
+    n = len(sents)
+    cut = 0
+    if n >= 6:
+        hn = min(8, n)
+        body_avg = sum(nospace(s) for s in sents[:hn]) / float(hn)
+        if body_avg >= 45:
+            thr = max(38.0, body_avg * 0.55)
+            run = 0
+            for s in reversed(sents):
+                if nospace(s) <= thr:
+                    run += 1
+                else:
+                    break
+            if run >= 2:
+                tail_run = sents[n - run:]
+                if sum(nospace(s) for s in tail_run) / float(run) < body_avg * 0.6:
+                    keep = sents[: n - run]
+                    if len(keep) >= 3 and nospace(" ".join(keep)) >= MIN_CHARS:
+                        cut = run
+    if not cut and not dropped:
+        return text
+    keep = sents[: n - cut]
+    if len(keep) < 3:
+        return text
+    if not TERM.search(keep[-1]):
+        keep[-1] += "."
+    return " ".join(keep)
+
+
+def polish_pipeline(raw):
+    """원문 → 정제 본문: 주석·기호·한자 정리 → 앞머리 조각 제거 → 잡음 제거 → 꼬리 제거 → 띄어쓰기 교정."""
+    txt = normalize_text(strip_annotations(raw))
+    txt = trim_head(txt)
+    txt = polish_text(txt)
+    txt = trim_tail(txt)
+    return polish_text(txt)
+
+
 def with_outlet(outlet, title):
     return f"[{outlet}] {clean_title(title)}"
 
@@ -261,6 +364,22 @@ EDITORIAL_TAG = re.compile(r"[\[【(][^\]】)]{0,10}사설|^\s*사설\b")
 
 def is_editorial(title):
     return bool(EDITORIAL_TAG.search(title))
+
+
+def pub_ok(pub, ref=None):
+    """v6 발행일 검증: 파싱 실패·미래 발행·48시간 초과는 False."""
+    if not pub:
+        return False
+    try:
+        dt = datetime.fromisoformat(str(pub))
+    except Exception:
+        return False
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=KST)
+    ref = ref or TODAY
+    if dt > ref + timedelta(hours=2):
+        return False
+    return ref - dt <= timedelta(hours=MAX_AGE_H)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -312,6 +431,107 @@ def bing_items(domain):
 # ─────────────────────────────────────────────────────────────
 # 본문 추출 (HTML 파서) + 광고/인쇄 등 UI 문구 제거
 # ─────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# v6.1 원천 차단 — 추천기사 유입 '프로토콜' 자체를 제거
+#
+#  확인된 유입 경로 (국민일보 사례)
+#    div.article_view                 ← GENERIC_MARKER 가 여기를 본문으로 잡음
+#      ├ div#article.article_content  ← 실제 사설 본문
+#      └ section.article_rank         ← 추천/많이본 기사 (여기가 오염원)
+#          div.tab_content
+#            div#pol.rank_box
+#              div.card > div.card_body > div.tit > a[href=/article/…]
+#
+#  → 클래스 이름 키워드만으로는 도메인마다 이름이 달라 뚫린다.
+#    그래서 두 가지 '구조 규칙'으로 페이지 단계에서 잘라낸다.
+#      규칙 A(컨테이너): 이름에 rank/popular/most/related/… 가 붙은 블록은 통째로 제거
+#      규칙 B(링크 밀도): 자식 블록이 '다른 기사로 가는 링크 3개 이상 + 짧은 텍스트'면
+#                        그 블록은 목록형 추천 모듈이므로 제거 (도메인 무관)
+# ─────────────────────────────────────────────────────────────
+NOISE_CONTAINER = re.compile(
+    r"(?:^|[-_\s])(?:rank|rank_box|ranking|rank_list|article_rank|tab_content|most_view|mostview|"
+    r"most_read|best|bestnews|popular|hot|hotnews|related|relate|recommend|issue|keyword|"
+    r"card_list|news_list|list_news|headline|article_list|sub_article|reporter_list|"
+    r"newsletter|subscribe)(?:$|[-_\s\d])", re.I)
+TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>")
+A_HREF = re.compile(r"<a\b[^>]*?href=[\"']([^\"']+)[\"']", re.I)
+SPAN_TAGS = ("div", "section", "aside", "ul", "ol", "li", "dl", "table", "article", "nav")
+
+
+def _tag_spans(html):
+    """태그 스택으로 (start, end, tag, attrs) 구간 목록을 만든다. 중첩 태그 정확 처리."""
+    spans, stack = [], []
+    for m in TAG_OPEN.finditer(html):
+        closing, tag, attrs = m.group(1) == "/", m.group(2).lower(), m.group(3)
+        if tag in VOID_TAGS or attrs.rstrip().endswith("/"):
+            continue
+        if not closing:
+            stack.append((tag, m.start(), attrs))
+            continue
+        for i in range(len(stack) - 1, -1, -1):
+            if stack[i][0] == tag:
+                _, st, at = stack.pop(i)
+                del stack[i + 1:]
+                spans.append((st, m.end(), tag, at))
+                break
+    return spans
+
+
+def _apply_removals(html, spans):
+    """겹치는 제거 구간은 바깥 것만 남기고 잘라낸다."""
+    if not spans:
+        return html
+    spans = sorted(spans)
+    merged, last_end = [], -1
+    for s, e in spans:
+        if s >= last_end:
+            merged.append((s, e))
+            last_end = e
+    out, prev = [], 0
+    for s, e in merged:
+        out.append(html[prev:s])
+        prev = e
+    out.append(html[prev:])
+    return "".join(out)
+
+
+def prune_noise_blocks(html, page_url=""):
+    """추천기사·많이본기사 유입을 페이지 단계에서 원천 제거한다."""
+    if not html:
+        return html
+    spans = _tag_spans(html)
+    page_path = urllib.parse.urlsplit(page_url).path.rstrip("/") if page_url else ""
+    kill = []
+    for st, en, tag, attrs in spans:
+        if tag not in SPAN_TAGS:
+            continue
+        if NOISE_CONTAINER.search(attrs):                      # 규칙 A
+            kill.append((st, en))
+            continue
+        chunk = html[st:en]
+        if len(chunk) > 60000:
+            continue
+        hrefs = A_HREF.findall(chunk)
+        if len(hrefs) < 3:                                     # 규칙 B
+            continue
+        others = 0
+        for h in hrefs:
+            try:
+                hp = urllib.parse.urlsplit(urllib.parse.urljoin(page_url or "http://x/", H.unescape(h))).path.rstrip("/")
+            except Exception:
+                continue
+            if page_path and hp == page_path:
+                continue
+            if re.search(r"/(?:article|arti|news|view|read)", hp):
+                others += 1
+        if others < 3:
+            continue
+        txt = re.sub(r"<[^>]+>", " ", chunk)
+        if nospace(txt) <= 200:
+            kill.append((st, en))
+    return _apply_removals(html, kill)
+
+
 def decode_page(url):
     raw = fetch(url, 25)
     for enc in ("utf-8", "euc-kr", "cp949"):
@@ -358,12 +578,19 @@ BAD_ATTR = re.compile(
     r"promo|popular|ranking|taboola|dable|newsletter)(?:$|[-_\s\d])", re.I)
 
 
+SKIP_ATTR_EXTRA = {   # v6: 추천·관련기사 카드가 본문 컨테이너 안에 섞여 들어오는 도메인
+    "kmib.co.kr": re.compile(r"(?:^|[-_\s])(?:card|card_body|card_img|tit|num)(?:$|[-_\s])", re.I),
+    "asiae.co.kr": re.compile(r"(?:^|[-_\s])(?:card|tit|num|relate|recomm)(?:$|[-_\s])", re.I),
+}
+
+
 class BodyGrabber(HTMLParser):
     """marker 에 맞는 첫 요소의 하위 텍스트만 모은다 (중첩 태그 깊이 추적, 광고·버튼류는 건너뜀)."""
 
-    def __init__(self, marker):
+    def __init__(self, marker, extra=None):
         super().__init__(convert_charrefs=True)
         self.marker = marker
+        self.extra = extra
         self.capturing = False
         self.done = False
         self.depth = 0
@@ -391,7 +618,7 @@ class BodyGrabber(HTMLParser):
         if self.skip:
             self.skip += 1
             return
-        if tag in SKIP_TAGS or BAD_ATTR.search(a):
+        if tag in SKIP_TAGS or BAD_ATTR.search(a) or (self.extra and self.extra.search(a)):
             self.skip = 1
             return
         if tag in BLOCK_TAGS:
@@ -577,15 +804,17 @@ def extract_text(url, base_domain):
         if not re.search(rf"https?://(www\.)?([a-z0-9-]+\.)*{re.escape(base_domain)}(/|$)", url):
             return None
         d = decode_page(url)
+        d = prune_noise_blocks(d, url)          # v6.1 추천기사 모듈 원천 제거
         jb = jsonld_body(d)
         if jb:
             txt = clean_text(jb, html_mode=bool(re.search(r"</?(p|br|div|span)\b", jb)))
             if nospace(txt) > 300:
                 return txt
+        extra = SKIP_ATTR_EXTRA.get(base_domain)
         for mk in (MARKERS.get(base_domain), GENERIC_MARKER):
             if not mk:
                 continue
-            g = BodyGrabber(mk)
+            g = BodyGrabber(mk, extra)
             try:
                 g.feed(d)
                 g.close()
@@ -751,10 +980,12 @@ def collect_outlet(name, domain, hist, min_chars=MIN_CHARS, allow_excerpt=True):
             break
         if norm_url(c["url"]) in hist["urls"] or title_key(c["title"]) in hist["titles"]:
             continue
+        if not pub_ok(c.get("pub")):
+            continue
         txt = extract_text(c["url"], domain)
         if not txt:
             continue
-        txt = polish_text(normalize_text(strip_annotations(txt)))
+        txt = polish_pipeline(txt)
         orig = nospace(txt)
         if orig < min_chars:
             continue
@@ -779,7 +1010,7 @@ def collect_outlet(name, domain, hist, min_chars=MIN_CHARS, allow_excerpt=True):
 
 
 def main():
-    print(f"=== 소담 사설 수집 v5 {TODAY.strftime('%Y-%m-%d %H:%M')} KST ===")
+    print(f"=== 소담 사설 수집 v6 {TODAY.strftime('%Y-%m-%d %H:%M')} KST ===")
     hist = load_history()
     print(f"과거 수집분: URL {len(hist['urls'])}건 / 제목 {len(hist['titles'])}건")
 
@@ -799,13 +1030,16 @@ def main():
         time.sleep(1.0)
 
     # 미달 시 완화 조건으로 보충 (동일주제 금지 · 과거 중복 금지 · 1,100자 미만 유지)
-    def relaxed_fill(min_chars):
+    def relaxed_fill(ignore_topic=False):
+        """v6: 신문사 1편 룰 유지(이미 뽑힌 신문사는 건너뜀) · 분량 하한 700자 유지."""
         added = 0
         for name, domain in order:
             if len(chosen) >= PICK:
                 break
-            for c in collect_outlet(name, domain, hist, min_chars=min_chars, allow_excerpt=False):
-                if any(same_topic(c["profile"], x["profile"]) for x in chosen):
+            if any(x["outlet"] == name for x in chosen):      # ★ 중복 신문사 차단 (v5 버그)
+                continue
+            for c in collect_outlet(name, domain, hist, min_chars=MIN_CHARS, allow_excerpt=False):
+                if not ignore_topic and any(same_topic(c["profile"], x["profile"]) for x in chosen):
                     continue
                 c["relaxed"] = True
                 chosen.append(c)
@@ -815,9 +1049,9 @@ def main():
         return added
 
     if len(chosen) < PICK:
-        relaxed_fill(300)
+        relaxed_fill()                        # 1차: 미사용 신문사로 보충
     if len(chosen) < PICK:
-        relaxed_fill(150)
+        relaxed_fill(ignore_topic=True)       # 2차: 동일 주제 허용 (신문사·분량 기준 유지)
 
     chosen.sort(key=lambda x: x["chars"])                       # 길이 오름차순 1~10번
     os.makedirs(DATA_DIR, exist_ok=True)
@@ -843,6 +1077,9 @@ def main():
         "date": TODAY.strftime("%Y-%m-%d"),
         "criteria": "700~1,099자(공백 제외) · 초과분은 문장 단위 자동발췌 · 과거 수집분/동일 주제/동일 신문사 제외 · "
                     "미달분은 완화 조건(동일주제X·과거중복X·1,100자 미만)으로 보충 · 길이 오름차순 1~10번",
+        "collected_at": TODAY.isoformat(timespec="seconds"),
+        "count": len(picked),
+        "incomplete": len(picked) < PICK,
         "picked": picked,
         "summary": [{"no": p["no"], "outlet": p["src"], "title": p["title"], "chars": p["chars"],
                      "excerpted": p["excerpted"], "url": p["url"]} for p in picked],
@@ -859,6 +1096,7 @@ def main():
     if len(picked) < PICK:
         print(f"⚠ 조건을 만족하는 사설이 {PICK}편에 못 미칩니다 ({len(picked)}편). 로그의 bing err를 확인하세요.",
               file=sys.stderr)
+        sys.exit(1)          # v6: 미달을 조용히 커밋하지 않는다 (GitHub Actions 실패로 표시)
 
 
 if __name__ == "__main__":
