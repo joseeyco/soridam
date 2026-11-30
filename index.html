@@ -1465,7 +1465,7 @@ function _numSino(str){
 }
 /* 137 → 백삼십칠 · 1,038 → 천삼십팔 · 8.5 → 팔점오 */
 function _numKorean(raw){
-  const t=String(raw).replace(/,/g,"");
+  const t=String(raw).replace(/[:,]/g,"");   /* 콜론은 숫자 구분자 — 4:0=40, 57:31:71=573171 */
   if(!t) return "";
   const seg=t.split(".");
   let out=_numSino(seg[0]||"0");
@@ -1493,11 +1493,21 @@ function normMap(s){
       while(j<s.length){
         const c2=s[j];
         if(/[0-9]/.test(c2)){ buf+=c2; j++; continue; }
-        if((c2===","||c2===".") && /[0-9]/.test(s[j+1]||"")){ buf+=c2; j++; continue; }
+        /* 쉼표·마침표·콜론이 숫자 사이에 있으면 같은 숫자 덩어리로 이어서 비교 (57:31:71 ≡ 573171) */
+        if((c2===","||c2==="."||c2===":"||c2==="：") && /[0-9]/.test(s[j+1]||"")){ buf+=c2; j++; continue; }
         break;
       }
       const conv=_numKorean(buf);
-      if(conv) push(conv,i,j);
+      if(conv){
+        /* 숫자 나열(쉼표만 있는 경우)은 변환된 한글 글자와 원문 숫자 위치를
+           1:1로 대응시켜, 오자 표기가 숫자 덩어리 전체가 아니라 해당 숫자 하나만
+           가리키도록 한다 (57317 → 오칠삼일칠 각각이 5·7·3·1·7 위치). */
+        const digits=buf.replace(/[.,]/g,"");
+        if(conv.length===digits.length){
+          const pos=[]; for(let d=0;d<buf.length;d++){ if(/[0-9]/.test(buf[d])) pos.push(i+d); }
+          for(let c=0;c<conv.length;c++) push(conv[c],pos[c],pos[c]+1);
+        } else push(conv,i,j);
+      }
       i=j; continue;
     }
     /* 영문은 한글 이름으로 (AI=에이아이) */
