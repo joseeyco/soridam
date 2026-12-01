@@ -346,9 +346,24 @@ def trim_tail(text):
     return " ".join(keep)
 
 
+ADDR_TEL_NOISE = re.compile(
+    r"(티이엘\s*[:：(]|티이엠\s*[:：(]|\(우\s*\d{5}\)|(?:경북)?본사\s*[:：]|서울지사\s*[:：]|"
+    r"안녕하신가요|야고부)")
+
+def strip_media_promo(text):
+    """영상 콘텐츠 라벨([야고부-…] 등)부터 그 뒤의 홍보 헤드라인·주소·전화 블록까지 제거.
+    예: '[야고부-조두진] 징비록은 성공한 책일까. … 본사: 대구광역시 … 티이엘: …'"""
+    m = re.search(r"\[(?:야고부|영상|동영상)\s*[^\]]*\]", text)
+    if m:
+        tail = text[m.start():]
+        if re.search(r"티이엘|\(우\s*\d{5}\)|안녕하신가요", tail):
+            return text[:m.start()].rstrip(" \t-")
+    return text
+
 def polish_pipeline(raw):
     """원문 → 정제 본문: 주석·기호·한자 정리 → 앞머리 조각 제거 → 잡음 제거 → 꼬리 제거 → 띄어쓰기 교정."""
     txt = normalize_text(strip_annotations(raw))
+    txt = strip_media_promo(txt)
     txt = trim_head(txt)
     txt = polish_text(txt)
     txt = trim_tail(txt)
@@ -691,7 +706,7 @@ def is_news_noise(seg, fragments=True):
     t = seg.strip()
     if not t:
         return True
-    if BRAND_NOISE.search(t) or HASHTAG.search(t) or DATELINE.match(t) or LETTER_NAME.match(t):
+    if BRAND_NOISE.search(t) or HASHTAG.search(t) or DATELINE.match(t) or LETTER_NAME.match(t) or ADDR_TEL_NOISE.search(t):
         return True
     if re.fullmatch(r"[\s\d\W]*", t):
         return True
