@@ -2229,10 +2229,11 @@ function copyResultExcel(){
   const num = s => String(s||"").replace(/[^0-9.\-]/g,"") || "0";
   const realRaw = document.getElementById("gReal").textContent.trim();
   const v = [
-    (realRaw==="—" ? "—" : num(realRaw)) + "자/분",
+    (typeof cpm==="number" && cpm>0 ? cpm : num(document.getElementById("chSel").value)) + "자/분",
     num(document.getElementById("gTyped").textContent) + "타",
     num(document.getElementById("gTotal").textContent) + "자",
     num(document.getElementById("gAcc").textContent) + "%",
+    (realRaw==="—" ? "—" : num(realRaw)) + "자/분",
   ];
   const line = v.join("\t");
   const done = () => showToast("복사 완료 — 엑셀에서 붙여넣기(Ctrl+V) 하세요");
