@@ -285,7 +285,9 @@ button.guarded:hover{filter:none}
 .accwrong.show{display:flex}
 .accwrong h4{font-family:var(--sans);font-size:13.5px;color:var(--ink-mid)}
 .accwrong h4 span{font-weight:400;color:var(--ink-soft);margin-left:6px}
-.aw-list{line-height:2.2}
+.aw-list{line-height:2.2;max-height:180px;overflow-y:auto;padding-right:4px}
+.aw-list::-webkit-scrollbar{width:6px}
+.aw-list::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
 .aw{display:inline-block;border:1px solid #F1F2F4;background:#FDFDFE;border-radius:12px;padding:0 10px;margin:2px 5px 2px 0;font-weight:500;color:#C3C6CA}
 .aw .awc{font-weight:600;color:inherit;letter-spacing:.2px}
 .aw.old{border-color:#F7F8F9;background:#FEFEFF}
@@ -604,7 +606,9 @@ select.inp{font-weight:500}
           </span>
         </div>
         <div class="grading" id="grading">
-          <h4>채점 결과</h4>
+          <h4>채점 결과
+            <button class="chip mini" onclick="copyResultExcel()" title="연습타수·총글자수·정확도·실측을 탭으로 구분해 복사합니다 — 엑셀에 바로 붙여넣기">검사결과 복사</button>
+          </h4>
           <div class="gsum">
             <div class="gs"><div class="k">연습타수</div><div class="v"><span id="gTyped">0</span><small>타</small></div></div>
             <div class="gs"><div class="k">총글자수</div><div class="v"><span id="gTotal">0</span><small>자</small></div></div>
@@ -628,10 +632,9 @@ select.inp{font-weight:500}
           <div class="compare" id="compareBox" style="display:none"></div>
           <div class="btn-row" id="retestRow">
             <button class="btn primary" onclick="startRetest()">▶ 테스트 시작</button>
-            <span class="gnote">초기화 후 처음부터 다시 테스트합니다 · 결과는 재시험으로 누적됩니다</span>
           </div>
           <div class="accwrong" id="accWrongBox">
-            <h4>누적 오답 단어 <span>많이 틀린 순 · 글자 크기=틀린 횟수 · ● 이번 테스트 / ○ 지난 테스트만</span></h4>
+            <h4>누적 오답 단어 <span>많이 틀린 순 · ● 이번 테스트 / ○ 지난 테스트만</span></h4>
             <div class="aw-list" id="accWrongList"></div>
           </div>
           <div class="retry" id="retryBox" style="display:none">
@@ -1709,7 +1712,7 @@ function _gradeAllInner(){
     if(cb){ cb.style.display="none"; cb.innerHTML=""; }
   }
   document.getElementById("gNote").textContent =
-    `연습타수 ${typedChars}타 · 총글자수 ${targetChars}자 · 실측 ${realCpm}자/분(연습타수÷걸린 시간) · 정확도 = 정자 ÷ (정자+오자+탈자+첨자) × 100 · 기호·문장부호는 채점에서 제외하되 결과지에는 그대로 표시하며, %는 '퍼센트'로 입력해도 정답, 영문은 한글 이름(AI=에이아이), 숫자는 한글 읽기(137=백삼십칠)로 바꿔 비교합니다. 띄어쓰기와 줄바꿈은 원문 기준으로 표시합니다.`;
+    `연습타수 ${typedChars}타 · 총글자수 ${targetChars}자 · 실측 ${realCpm}자/분(연습타수÷걸린 시간) · 정확도 = 정자 ÷ (정자+오자+탈자+첨자) × 100`;
   document.getElementById("grading").classList.add("show");
   showTestUI(false);   /* 채점 후 스크립트·테스트창 감춤 → 결과만 노출 */
   document.getElementById("grading").scrollIntoView({behavior:"smooth", block:"nearest"});
@@ -1974,8 +1977,8 @@ function accAddWrong(marks){
 function renderAccWrong(){
   const box=document.getElementById("accWrongBox"), list=document.getElementById("accWrongList");
   if(!box||!list) return;
-  /* 한 번만 틀린 단어(x1)는 제외하고, 틀린 횟수에 따라 글자 크기를 조절 */
-  const arr=Object.entries(accWrong).filter(([c,e])=>e.n>1).sort((a,b)=>b[1].n-a[1].n).slice(0,40);
+  /* 오탈자 전체 노출: 틀린 횟수 기준 내림차순 정렬 (1회 틀린 것도 포함, 개수 제한 없음) */
+  const arr=Object.entries(accWrong).sort((a,b)=>b[1].n-a[1].n);
   if(!arr.length){ box.classList.remove("show"); return; }
   const max=arr[0][1].n, minN=Math.min(...arr.map(([,e])=>e.n));
   const fs=n=> max<=minN ? 16 : Math.round((11.5 + (n-minN)/(max-minN)*4.5)*10)/10;
@@ -2139,6 +2142,28 @@ function topN(obj, n){
   return Object.keys(obj||{}).map(k=>[k, obj[k]]).sort((a,b)=>b[1]-a[1]).slice(0,n);
 }
 function pct(part, all){ return all>0 ? Math.round(part/all*100) : 0; }
+/* 채점 결과 → 엑셀용 복사: 타이틀 없이 숫자 4개만 탭으로 구분해 클립보드에 넣는다 */
+function copyResultExcel(){
+  const num = s => String(s||"").replace(/[^0-9.\-]/g,"") || "0";
+  const v = [
+    num(document.getElementById("gTyped").textContent),
+    num(document.getElementById("gTotal").textContent),
+    num(document.getElementById("gAcc").textContent),
+    num(document.getElementById("gReal").textContent),
+  ];
+  const line = v.join("\t");
+  const done = () => showToast("복사 완료 — 엑셀에서 붙여넣기(Ctrl+V) 하세요");
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(line).then(done).catch(()=>fallbackCopy(line, done));
+  } else fallbackCopy(line, done);
+}
+function fallbackCopy(text, done){
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); done(); }catch(e){ showToast("복사 실패 — 값을 직접 선택해 주세요"); }
+  document.body.removeChild(ta);
+}
 /* ── 페이지 전환 ─────────────────── */
 function setSideActive(pageId){
   document.querySelectorAll("aside.side a[data-page]").forEach(a=>a.classList.remove("on"));
