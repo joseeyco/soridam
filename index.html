@@ -895,10 +895,12 @@ const HDR_OF={editorial:"사설",speech:"연설문",column:"논설문",briefing:
 /* 사설은 신문사명을 헤더로 단다 — [세계일보] 처럼 */
 function hdrOf(e){
   if(e && e.hdr) return e.hdr;
-  if(READ_TYPE==="editorial") return (e && e.src) || "사설";
+  if(e && e.src) return e.src;
+  if(READ_TYPE==="editorial") return "사설";
   return HDR_OF[READ_TYPE] || "사설";
 }
-function hdrBadge(label){ return `<span class="hdr">[${esc(label||"사설")}]</span>`; }
+/* 헤더: 라벨 배지 대신 제목 앞에 텍스트로 [출처] 를 붙인다 */
+function hdrBadge(label){ return `[${esc(label||"사설")}] `; }
 let _loadedReadType="";
 let _mainReload=null;
 /* ── 샘플 데이터 (실제 구현 시 매일 자동 수집·갱신) ── */
@@ -1987,21 +1989,36 @@ function accAddWrong(marks, mT){
       else typ.x++;
       if(mk.ti!=null && mk.ti>=0){ hasCtx=true; t0=Math.min(t0,mk.ti); t1=Math.max(t1,mk.ti+1); }
     });
-    /* 오답 한 자가 아니라 오답이 발생한 단어·음절로 저장: 틀린 글자 주변 ±2자를 붙인다 */
-    if(mT && mT.t && hasCtx){
-      const t=Array.from(mT.t);
-      let a=Math.max(0,t0-2), b=Math.min(t.length,t1+2);
-      while(a>0 && t[a-1] && !/\s/.test(t[a-1]) && t0-a<3) a--;
-      while(b<t.length && t[b] && !/\s/.test(t[b]) && b-t1<3) b++;
-      const ctx=t.slice(a,b).join("");
-      if(ctx && ctx.replace(/\s/g,"")) key=ctx;
+    /* 오답 한 자가 아니라 오답이 발생한 단어·음절로 저장: 띄어쓰기 기준 최대 2어절
+       (틀린 글자가 있는 어절 + 바로 앞 어절) — 공백이 살아있는 원문(mT.src) 기준 */
+    let ksInfo=[];
+    if(mT && mT.src && hasCtx){
+      const src=mT.src, oi=mT.oi, oe=mT.oe;
+      const s0 = oi[t0]!=null ? oi[t0] : -1;
+      const s1 = (t1-1>=0 && oe[t1-1]!=null) ? oe[t1-1] : -1;
+      if(s0>=0 && s1>=0){
+        const isSp=c=>/\s/.test(c);
+        let ws=s0; while(ws>0 && src[ws-1] && !isSp(src[ws-1])) ws--;
+        let we=s1; while(we<src.length && src[we] && !isSp(src[we])) we++;
+        let a=ws;
+        if(ws>0){ let p=ws-1; while(p>0 && src[p-1] && !isSp(src[p-1])) p--; a=p; }
+        const ctx=src.slice(a,we);
+        if(ctx && ctx.replace(/\s/g,"")){
+          key=ctx;
+          buf.forEach(mk=>{
+            if(mk.ti!=null && mk.ti>=0 && oi[mk.ti]!=null && oi[mk.ti]>=a && oi[mk.ti]<we && mk.t!=="ok")
+              ksInfo.push({pos:oi[mk.ti]-a, ch:mk.c, w:mk.w||"", t:mk.t});
+          });
+        }
+      }
     }
     key = key.slice(0,24);
     if(!key){ buf=[]; return; }
-    const e=accWrong[key]||(accWrong[key]={n:0,o:0,t:0,x:0,wt:{},runs:0,lastRun:0});
+    const e=accWrong[key]||(accWrong[key]={n:0,o:0,t:0,x:0,wt:{},runs:0,lastRun:0,ks:[]});
     e.n++; e.o+=typ.o; e.t+=typ.t; e.x+=typ.x;
     if(e.lastRun!==accRun){ e.runs=(e.runs||0)+1; e.lastRun=accRun; }
     Object.keys(wt).forEach(w=>{ e.wt[w]=(e.wt[w]||0)+wt[w]; });
+    ksInfo.forEach(k=>{ if(!e.ks.some(x=>x.pos===k.pos)) e.ks.push(k); });
     buf=[];
   };
   marks.forEach(mk=>{
@@ -2015,9 +2032,10 @@ function accAddWrong(marks, mT){
   try{
     const all=sGet("accWordsAll",{});
     Object.keys(accWrong).forEach(k=>{
-      const e=accWrong[k], a=all[k]||(all[k]={n:0,o:0,t:0,x:0,wt:{}});
+      const e=accWrong[k], a=all[k]||(all[k]={n:0,o:0,t:0,x:0,wt:{},ks:[]});
       a.n+=e.n; a.o+=e.o; a.t+=e.t; a.x+=e.x;
       Object.keys(e.wt).forEach(w=>{ a.wt[w]=(a.wt[w]||0)+e.wt[w]; });
+      (e.ks||[]).forEach(k=>{ if(!(a.ks||[]).some(x=>x.pos===k.pos)) (a.ks=a.ks||[]).push(k); });
       a.lastRun=accRun;
     });
     const ks=Object.keys(all);
@@ -2039,7 +2057,19 @@ function renderAccWrong(){
     if(e.o) det.push("오자 "+e.o); if(e.t) det.push("탈자 "+e.t); if(e.x) det.push("첨자 "+e.x);
     const wt=Object.entries(e.wt||{}).map(([w,n2])=>w+"×"+n2).join(",");
     const cur = (e.lastRun===accRun);
-    return `<span class="aw${cur?"":" old"}" title="누적 ${e.n}회 · ${cur?"이번 테스트에서도 틀림":"지난 테스트에서만 틀림"}${det.length?" · "+det.join(" · "):""}${wt?" · 잘못 친 글자: "+wt:""}"><span class="awdot"></span><span class="awc">${c}</span></span>`;
+    /* 틀린 글자 강조: 정자(괄호안에 오자) — 진한 회색 */
+    let bodyHtml;
+    const ks=(e.ks||[]).filter(k=>k.pos!=null && k.pos<c.length);
+    if(ks.length){
+      const chars=Array.from(c);
+      bodyHtml=chars.map((ch,i)=>{
+        const k=ks.find(x=>x.pos===i);
+        if(k && k.t!=="tal") return `<b style="color:var(--ink)">${esc(ch)}(${esc(k.w||"?")})</b>`;
+        if(k) return `<b style="color:var(--ink)">${esc(ch)}(∅)</b>`;
+        return esc(ch);
+      }).join("");
+    } else bodyHtml=esc(c);
+    return `<span class="aw${cur?"":" old"}" title="누적 ${e.n}회 · ${cur?"이번 테스트에서도 틀림":"지난 테스트에서만 틀림"}${det.length?" · "+det.join(" · "):""}${wt?" · 잘못 친 글자: "+wt:""}"><span class="awdot"></span><span class="awc">${bodyHtml}</span></span>`;
   }).join("");
   box.classList.add("show");
 }
@@ -2843,7 +2873,7 @@ function resetAllData(){
 /* ★ 관리자 메일 주소: 아래 값을 실제 수신 메일로 교체하세요.
    교체 후 사이트에서 첫 문의를 1회 보내야 FormSubmit의 수신확인(activation) 메일이 발송되고,
    메일함에서 확인(Activate)을 누르면 그다음부터 문의가 메일로 도착합니다. */
-const QNA_MAIL = "joseey.co@gmail.com";
+const QNA_MAIL = "여기에-받을-메일@example.com";
 function getQnas(){ return sGet("qnaList", []); }
 function addQna(q){ const a=getQnas(); a.unshift(q); sSet("qnaList", a.slice(0,50)); }
 function renderQna(){
