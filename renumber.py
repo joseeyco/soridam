@@ -3,7 +3,7 @@
 날짜 오름차순(같은 날은 파일 내 기존 순서)으로 정렬해 no를 다시 매기고 파일에 되돌려 쓴다."""
 import json, glob, os
 
-for label, d in [('editorial(사설)','data'), ('speech(연설체)','data/speech'), ('column(논설체)','data/column')]:
+for label, d in [('editorial(사설)','data'), ('speech(연설체)','data/speech'), ('column(논설체)','data/column'), ('briefing(보도문)','data/briefing')]:
     files = sorted(glob.glob(os.path.join(d,'*.json')))
     entries=[]
     for f in files:
