@@ -2843,7 +2843,7 @@ function resetAllData(){
 /* ★ 관리자 메일 주소: 아래 값을 실제 수신 메일로 교체하세요.
    교체 후 사이트에서 첫 문의를 1회 보내야 FormSubmit의 수신확인(activation) 메일이 발송되고,
    메일함에서 확인(Activate)을 누르면 그다음부터 문의가 메일로 도착합니다. */
-const QNA_MAIL = "여기에-받을-메일@example.com";
+const QNA_MAIL = "joseey.co@gmail.com";
 function getQnas(){ return sGet("qnaList", []); }
 function addQna(q){ const a=getQnas(); a.unshift(q); sSet("qnaList", a.slice(0,50)); }
 function renderQna(){
