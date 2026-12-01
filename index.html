@@ -67,6 +67,10 @@ aside.side{display:flex;flex-direction:column;gap:4px}
 .side a.on .dot{background:var(--brand)}
 .side a.sub-item{padding-left:36px;font-size:12.5px;color:var(--ink-mid)}
 .side a.sub-item:hover{background:var(--brand-soft)}
+.side .sub-group{display:none}
+.side .sub-group.open{display:flex;flex-direction:column}
+.side .tri{display:inline-block;width:14px;font-size:10px;color:var(--ink-mid);transition:transform .15s}
+.side a.open .tri,.side a#readToggle.open .tri{transform:rotate(90deg)}
 .side .help{margin-top:14px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:12px;font-size:12px;color:var(--ink-soft);line-height:1.6}
 @media(max-width:860px){.side .help{display:none}}
 main.content{min-width:0}
@@ -471,10 +475,12 @@ select.inp{font-weight:500}
   <!-- 좌측 메뉴 -->
   <aside class="side" id="side">
     <a href="#" class="on" data-page="pageList" data-rtype="editorial" onclick="goPage('pageList',event)"><span class="dot"></span>사설 연습</a>
-    <a href="#" data-page="pageTTS" onclick="goPage('pageTTS',event)"><span class="dot"></span>낭독 테스트</a>
-    <a href="#" class="sub-item" data-page="pageList" data-rtype="speech" onclick="goReadTypeNav('speech',event)">연설체 연습</a>
-    <a href="#" class="sub-item" data-page="pageList" data-rtype="column" onclick="goReadTypeNav('column',event)">논설체 연습</a>
-    <a href="#" class="sub-item" data-page="pageList" data-rtype="briefing" onclick="goReadTypeNav('briefing',event)">보도문 연습</a>
+    <a href="#" id="readToggle" onclick="toggleReadGroup(event)"><span class="tri" id="readTri">▸</span>낭독 테스트</a>
+    <span class="sub-group" id="readGroup">
+      <a href="#" class="sub-item" data-page="pageList" data-rtype="speech" onclick="goReadTypeNav('speech',event)">연설체 연습</a>
+      <a href="#" class="sub-item" data-page="pageList" data-rtype="column" onclick="goReadTypeNav('column',event)">논설체 연습</a>
+      <a href="#" class="sub-item" data-page="pageList" data-rtype="briefing" onclick="goReadTypeNav('briefing',event)">보도문 연습</a>
+    </span>
     <a href="#" data-page="pageHistory" onclick="goPage('pageHistory',event)"><span class="dot"></span>연습 기록</a>
     <a href="#" data-page="pageStats" onclick="goPage('pageStats',event)"><span class="dot"></span>취약 글자 통계</a>
     <a href="#" data-page="pageVocab" onclick="goPage('pageVocab',event)"><span class="dot"></span>단어장 관리</a>
@@ -539,6 +545,10 @@ select.inp{font-weight:500}
           </label>
           </span>
           <span id="hearOnly" class="hear-only" style="display:none">
+          <label class="sel-lbl">듣기 속도
+            <input type="range" id="hearRate" class="range" min="0.5" max="1.6" step="0.05" value="0.7" oninput="onHearRate(this.value)">
+            <b id="hearRateVal" style="font-family:var(--num);font-size:12.5px;color:var(--brand);width:42px">0.70배</b>
+          </label>
           <button class="chip" id="chipLoop" onclick="toggleLoop()" title="듣기 종료 후 마지막 문장을 다시 재생합니다">한 줄 구간 반복</button>
           </span>
           <span class="char-note" id="charNote"></span>
@@ -1038,6 +1048,7 @@ function setLv(n){
   document.getElementById("lvSel").value = n;
   cpm = LV[n].from;
   buildSpeedButtons(); resetAll();
+  if(curTab==="hear") syncHearRateUi();
 }
 /* 마이페이지 '현재 실력'을 공부페이지 기본값으로 적용 (요청 3) */
 function applyProfileLv(){
@@ -1346,6 +1357,19 @@ function rewindRun(){
 }
 /* ── 듣고치기 (데모: 브라우저 TTS) ── */
 let hCdTimer=null, hStart=null, hElapsedBase=0;
+let hearRateOverride=null;                                   /* 듣고치기 속도 (null=실력 등급 기본 속도) */
+function hearRateNow(){ const l=(typeof lv!=="undefined"&&LV[lv])?lv:1; return hearRateOverride || LV[lv].rate; }
+function onHearRate(v){
+  hearRateOverride = +v;
+  const b=document.getElementById("hearRateVal"); if(b) b.textContent=(+v).toFixed(2)+"배";
+  /* 재생 중에 속도를 바꾸면 즉시 새 속도로 다시 재생 */
+  if(playing && curTab==="hear"){ stopHear(); startHearPlayback(); }
+}
+function syncHearRateUi(){
+  const r=hearRateNow(), el=document.getElementById("hearRate"), b=document.getElementById("hearRateVal");
+  if(el) el.value=r;
+  if(b) b.textContent=(+r).toFixed(2)+"배";
+}
 function loopSegment(){
   const s = target.trim().split(/(?<=[.!?])\s+/);
   return s[s.length-1] || target;
@@ -1371,7 +1395,7 @@ function startHearPlayback(text){
   if(hr0) hr0.textContent = "2초 후 시작";
   const playBody = ()=>{
     const u = new SpeechSynthesisUtterance(body);
-    u.lang = "ko-KR"; u.rate = LV[lv].rate;
+    u.lang = "ko-KR"; u.rate = hearRateNow();
     u.onend = ()=>{
       if(!playing) return;
       document.getElementById("hbar").style.width = "100%";
@@ -1382,7 +1406,8 @@ function startHearPlayback(text){
     speechSynthesis.speak(u);
   };
   setTimeout(playBody, LEAD_MS);
-  const totalS = body.length * 0.14 / LV[lv].rate + LEAD_MS/1000;
+  const hRate = hearRateNow();
+  const totalS = body.length * 0.14 / hRate + LEAD_MS/1000;
   const t0 = Date.now();
   const bar = document.getElementById("hbar"); let w = 0;
   clearInterval(window.__hb);
@@ -1432,6 +1457,7 @@ function switchTab(t){
   document.getElementById("seePlayer").style.display = see?"flex":"none";
   document.getElementById("seeOnly").style.display = see?"inline":"none";
   document.getElementById("hearOnly").style.display = see?"none":"inline";
+  if(!see) syncHearRateUi();
   document.getElementById("tabSee").classList.toggle("on", see);
   document.getElementById("tabHear").classList.toggle("on", !see);
   if(!see) stopRun(); else stopHear();
@@ -2120,6 +2146,14 @@ function setSideActive(pageId){
   let link = document.querySelector(`aside.side a[data-page="${pageId}"][data-rtype="${READ_TYPE}"]`);
   if(!link) link = document.querySelector(`aside.side a[data-page="${pageId}"]:not([data-rtype])`);
   if(link) link.classList.add("on");
+}
+/* 낭독 테스트 메뉴: 클릭 시 연설체 연습 페이지로 이동 + 하위 메뉴(연설/논설/보도문) 토글 */
+function toggleReadGroup(ev){
+  if(ev) ev.preventDefault();
+  const g=document.getElementById("readGroup"), t=document.getElementById("readTri");
+  if(g) g.classList.toggle("open");
+  if(t){ const on=g&&g.classList.contains("open"); t.textContent = on ? "▾" : "▸"; const a=document.getElementById("readToggle"); if(a) a.classList.toggle("open", on); }
+  goReadTypeNav("speech", ev);
 }
 function goReadTypeNav(t, ev){
   if(ev) ev.preventDefault();
@@ -2823,9 +2857,18 @@ document.addEventListener("keydown", ev=>{
       });
     }catch(e){ /* 해당 날짜 파일이 없으면 건너뜀 */ }
   }));
-  if(!got.length) return;
-  /* 유형(사설/연설체/논설체) 혼입 방지: 유형이 바뀌면 목록을 완전히 교체 */
   const typeChanged = (_loadedReadType !== READ_TYPE);
+  if(!got.length){
+    /* 해당 유형의 수집 파일이 없으면 이전 유형 목록을 그대로 보여주지 않고 비움 */
+    _loadedReadType = READ_TYPE;
+    if(typeChanged){
+      editorials.length = 0; cur = 0; ttsIdx = 0;
+      renderBoard(); renderRail();
+      const sel = document.getElementById("ttsPick"); if(sel) sel.innerHTML = "";
+    }
+    return;
+  }
+  _loadedReadType = READ_TYPE;
   _loadedReadType = READ_TYPE;
   let addN = 0;
   if(typeChanged){
@@ -2848,7 +2891,6 @@ document.addEventListener("keydown", ev=>{
   renderBoard(); renderRail();
   const sel = document.getElementById("ttsPick"); if(sel) sel.innerHTML = "";
   loadTts(); resetAll(); updateFootStat();
-  showToast("자동수집 " + (READ_LABEL[READ_TYPE]||"사설") + " " + addN + "편을 새로 불러왔습니다");
 })();
 </script>
 </body>
