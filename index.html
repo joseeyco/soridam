@@ -1234,10 +1234,24 @@ function renderPrompt(){
     if(pw){ pw.style.height="auto"; pw.style.maxHeight="none"; pw.style.overflow="visible"; pw.scrollTop=0; }
   }else{
     /* 줄 수 × 실제 줄높이 + 위아래 여백 + 테두리 → 어떤 글자크기에서도 위쪽이 잘리지 않음 */
-    box.style.height=Math.ceil(M.lh*showLines + M.padT + M.padB + M.borT + M.borB)+"px";
+    /* +1px 버퍼: 확대율(125% 등)에서 발생하는 서브픽셀 라운딩으로 마지막 줄이 1~2px 클리핑되는 것을 막는다 */
+    box.style.height=(Math.ceil(M.lh*showLines + M.padT + M.padB + M.borT + M.borB)+1)+"px";
     box.style.maxHeight="none";
-    const shEl=box.querySelector(".shown");
-    const shownLines = shown ? Math.max(1, shEl.getClientRects().length) : 0;
+    /* 줄 수 계산을 실제 렌더 기준으로: 후행 공백이 만든 유령 줄을 제외하고
+       지문 상자와 동일한 폭·서체의 고스트에서 재단된 텍스트의 줄 수를 잰다.
+       (스팬 rect 개수는 브라우저·확대율에 따라 실제 줄 수와 어긋나 한 줄씩 밀릴 수 있음) */
+    const shownTrim=(shown||"").replace(/\s+$/,"");
+    let shownLines=0;
+    if(shownTrim){
+      const cs2=getComputedStyle(box);
+      const g=document.createElement("div");
+      g.style.cssText="position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;word-break:break-all;"
+        +`width:${Math.max(80,box.clientWidth-M.padL-M.padR)}px;font-family:${cs2.fontFamily};font-size:${cs2.fontSize};font-weight:${cs2.fontWeight};line-height:${cs2.lineHeight};letter-spacing:${cs2.letterSpacing};`;
+      g.innerHTML=`<div class="pflow"><span class="shown">${esc(shownTrim)}</span></div>`;
+      document.body.appendChild(g);
+      shownLines=Math.max(1,g.querySelector(".shown").getClientRects().length);
+      g.remove();
+    }
     const totalLines = Math.max(1, shownLines);
     if(pw){
       pw.style.height="100%"; pw.style.maxHeight="none"; pw.style.overflow="hidden";
