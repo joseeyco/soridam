@@ -1,775 +1,4 @@
-본문으로 건너뛰기
-게시 채번·스크립트 노출·아나운서 낭독 오디오 요청
-
-
-게시 채번·스크립트 노출·아나운서 낭독 오디오 요청
-
-
-응답이 종료되었습니다.
-1. 지금 매일 10개씩 게시가 되고 있으니 각 페이지당 채번을 10단위로 끊어지게 해줘. 그리고 현재 기준 총 107편인데 하루에 10개가 맞지 않은 날짜는 그냥 없애고 싶어. 
-2. 스크립트 노출에서 3줄로 했을때 2줄까지만 노출이 되는에러가 있어. 이건 다시한번 확인해봐야할것같아. 
-3. 낭독테스트부분은 앞으로 아나운서 육성에 가까운 오디오파일을 함께 만들어줬으면 좋겠어. 그런데 이걸 매 속도별로 만들수는 없을테니 최대한 속도를 조절하되, 말을 알아들을수는 있도록 왜곡이 최소화 될수있는 방향을 나한테 여러가지 방법을 구상해서 알려줘. 그리고 아나운서 육성은 여성으로 해주고 어느정도까지 자연스러울수있을지 테스트해줘
-
-
-
-
-
-
-
-
-어제 같은 요청의 세션이 답 없이 남아 있네요. 사이트 실제 코드가 있는 GitHub 저장소를 찾아봅니다.
-
-
-
-
-
-저장소를 확인했습니다: github.com/joseeyco/soridam. 클론해서 현재 상태를 파악합니다.
-
-
-
-
-
-
-
-
-
-총 107편 확인 — 11/28(9편), 11/29(8편) 이틀이 10편 미만이네요. 이틀을 빼면 정확히 90편(9일 × 10편)이 됩니다. 이제 index.html의 페이지네이션·스크립트 노출 로직과 푸시 수단, TTS 옵션을 한 번에 확인합니다.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-원인 후보가 좁혀졌습니다. 스크립트 지문에 개행(\n)이 있는지, promptBox CSS(box-sizing, pflow) 상태를 확인하고, TTS 모델 파라미터도 함께 조회합니다.
-
-
-
-
-Copy
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-지문 본문에는 개행이 없어서 스크롤 계산 쪽이 유력합니다. 실제로 재현해서 확인합니다. 먼저 설정 UI가 어느 패널에 있는지와 showLines 사용처를 확인합니다.
-
-
-
-
-Copy
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-원인을 이미지로 검증할 재현 테스트 페이지를 만들고, 동시에 아나운서 육성 TTS 샘플(여성 한국어) 2종을 생성합니다.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-TTS 샘플은 크레딧 확인 카드가 뜨면서 대기 중입니다 (아직 미생성, 미청구). 그 카드에서 옵션을 고르시면 이어서 만들어 드립니다. 먼저 코드·데이터 작업을 마무리합니다 — 재현 결과 확인과 데이터 정리를 동시에 진행합니다.
-
-
-
-
-데이터 정리 완료: 사설 총 90편(9일 × 10편). 이제 재현 스크린샷(서버 URL로 반환됨)을 분석해 3줄 버그 원인을 확정합니다.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Copy
-
-
-
-
-
-Copy
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Copy
-
-
-
-
-
-
-
-
-
-
-
-Copy
-
-
-
-
-(
-g
-s
-k
-s
-c
-r
-e
-e
-n
-s
-h
-o
-t
-.
-.
-.
-∣
-p
-y
-t
-h
-o
-n
-3
-−
-c
-′
-i
-m
-p
-o
-r
-t
-j
-s
-o
-n
-,
-s
-y
-s
-;
-p
-r
-i
-n
-t
-(
-j
-s
-o
-n
-.
-l
-o
-a
-d
-(
-s
-y
-s
-.
-s
-t
-d
-i
-n
-)
-[
-"
-d
-a
-t
-a
-"
-]
-[
-"
-r
-e
-s
-u
-l
-t
-"
-]
-.
-s
-p
-l
-i
-t
-(
-)
-.
-.
-.
-)
-′
-)
-m
-e
-s
-s
-y
-.
-A
-l
-t
-e
-r
-n
-a
-t
-i
-v
-e
-:
-t
-w
-o
-−
-s
-t
-e
-p
-i
-n
-o
-n
-e
-b
-a
-s
-h
-w
-i
-t
-h
-p
-y
-t
-h
-o
-n
-p
-a
-r
-s
-i
-n
-g
-.
-T
-h
-e
-r
-e
-s
-u
-l
-t
-J
-S
-O
-N
-:
-"
-d
-a
-t
-a
-"
-:
-"
-r
-e
-s
-u
-l
-t
-"
-:
-"
-s
-c
-r
-e
-e
-n
-s
-h
-o
-t
-c
-a
-p
-t
-u
-r
-e
-d
-(
-1351
-x
-910
-p
-x
-)
-a
-n
-d
-s
-a
-v
-e
-d
-t
-o
-h
-t
-t
-p
-s
-:
-/
-/
-.
-.
-.
-"
-.
-E
-x
-t
-r
-a
-c
-t
-U
-R
-L
-v
-i
-a
-g
-r
-e
-p
-−
-o
-′
-h
-t
-t
-p
-s
-:
-/
-/
-[
-]
-∗
-′
-.
-T
-h
-e
-n
-g
-s
-k
-u
-n
-d
-e
-r
-s
-t
-a
-n
-d
-i
-m
-a
-g
-e
-s
-−
-i
-"
-  
-  
-  
-  
-  
- 
-
-
-재현 결과가 나왔습니다 — 원인이 확인됐습니다. 진단: shown 스팬의 rect 줄 수가 실제 렌더 줄 수와 어긋나는(후행 공백·서브픽셀 라운딩) 순간마다 scrollTop 계산이 한 줄 밀려 마지막 줄이 흐릿한(비노출) 상태로 남는 경우가 생깁니다. 측정 기반으로 고정합니다. 수정과 수정본 재검증을 동시에 진행합니다.
-
-
-
-
-
-
-
-
-
-
-
-
-
-수정을 적용했습니다. 이제 수정 로직을 재현해 3줄 노출이 정말 해소됐는지 검증하고, 수정본 index.html 문법도 확인합니다.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-검증 완료 — 수정 로직이 실제 렌더 줄 수를 기준으로 정확히 계산합니다. 수정본을 전달합니다.
-
-
-세 가지 요청 처리 결과입니다.
-
-1. 채번 10단위 정리 — 완료 (데이터 삭제만 하면 끝)
-현재 사설은 총 107편 = 9일 × 10편 + 잉여 17편이었고, 원인은 11/28(9편), 11/29(8편) 이틀이었습니다. 이 두 날짜 파일만 지우면 정확히 90편 = 9일 × 10편이 되고, 사이트는 날짜 오름차순으로 자동 채번(1~90)하기 때문에 1페이지 = 90~81번(12/4자), 2페이지 = 80~71번(12/3자) … 로 페이지가 하루 단위·10단위로 딱 떨어집니다.
-
-적용 방법 (GitHub 웹에서 3분):
-
-저장소에서 data/2026-11-28.json, data/2026-11-29.json 두 파일 삭제 (파일 열기 → 휴지통 아이콘)
-index.html은 아래 2번 수정본으로 교체 (1번 항목 자체는 index.html 수정 불필요 — 데이터가 정리되면 페이지네이션은 자동으로 10단위 정렬됩니다)
-JSON 안의 no 값은 사이트가 매번 다시 계산하므로 손댈 필요 없고, 내일 새벽 자동수집 후 renumber.py가 누적 번호를 정리합니다.
-
-2. 스크립트 3줄 노출 버그 — 원인 확정 및 수정 완료
-실제로 재현해서 확인했습니다. 원인: 노출 줄 수를 잴 때 스크립트 스팬의 렌더 줄 수를 그대로 세는데, 후행 공백이 만든 "유령 줄"이나 확대율(예: 노트북 125%)에서의 서브픽셀 라운딩 때문에 이 값이 실제 줄 수와 어긋나는 순간마다 스크롤 위치 계산이 한 줄씩 밀려 마지막 줄이 흐릿한(비노출) 채로 남았습니다.
-
-수정 내용 (index_수정본_20261204.html 파일로 전달):
-
-줄 수를 스팬 rect 개수 대신, 지문 상자와 동일한 폭·서체의 고스트에서 공백을 재단한 텍스트의 실제 렌더 줄 수로 측정
-상자 높이에 +1px 버퍼를 줘서 확대율에 따른 마지막 줄 클리핑 방지
-수정본으로 재현 테스트를 돌린 결과, 17px/24px 글자 크기 모두에서 줄 수 계산이 실제 렌더와 일치하는 것을 확인했습니다(스크린샷 분석 기준). GitHub에서 index.html만 교체하시면 됩니다.
-
-3. 아나운서 육성 낭독 — 속도 조절 방안 + 샘플 대기 중
-왜곡 최소화 원칙은 하나입니다: 피치(음높이)를 건드리지 않고 시간축만 조절하는 것. 방안 4가지를 비교해 드립니다.
-
-방식	원리	왜곡	장·단점
-① 재생 배속 (권장)	하나의 파일을 playbackRate로 조절, 피치 보존 옵션 사용	~1.5배까지 거의 없음	파일 1개로 모든 속도 대응, 즉시 조절. 단 1.7배↑부터 자음 뭉개짐
-② 사전 타임스트레치	ffmpeg atempo로 속도별 파일 미리 생성	피치 보존, 양호	속도별 파일 필요. 사이트에 파일만 추가하면 됨
-③ TTS 생성 시 고속 발화	아나운서가 실제로 빠르게 읽듯 조음 자체를 빠르게	가장 자연스러움	속도별로 매번 생성해야 함 (크레딧 소모)
-④ 하이브리드	기준 속도 1개만 고품질 생성 + 사이트에서 ①로 조절	실용적 최적	권장안 — 낭독 연습용 1파일, 배속은 재생에서
-추가로 속기 연습 특성상 고속에서는 쉼(무음 구간)을 먼저 압축하는 것이 말 왜곡 없이 속도를 올리는 핵심입니다.
-
-여성 아나운서 육성 테스트: 한국어 여성 아나운서 톤 샘플 2종(목소리 후보 2개) 생성을 진행했는데, 크레딧 확인 카드가 채팅에 떠 있는 상태입니다 — 카드에서 옵션을 선택하시면 바로 이어서 생성하고, 생성된 음성을 그대로 전달 + 받아쓰기 검증으로 "알아들을 수 있는 수준인지"까지 확인해 드리겠습니다. ElevenLabs v4 TTS 기준 표준 등록은 1크레딧/20자입니다.
-
-ElevenLabs V4 TTS — ≈ 오디오당 10 크레딧
-
-
-
-두 샘플 모두 생성 성공했습니다. 받아쓰기 검증으로 알아들을 수 있는 수준인지 확인합니다.
-
-
-
-
-
-
-
-두 샘플 모두 생성·검증 완료했습니다.
-
-아나운서 육성 샘플 (여성, 한국어 뉴스 낭독)
-샘플 1 (쿠온 계열): https://www.genspark.ai/api/files/s/KkGsrYU8 — 약 23.6초
-샘플 2 (애들레인 계열): https://www.genspark.ai/api/files/s/z5M2ipzI — 약 23.5초
-받아쓰기 검증 결과: 두 파일 모두 전사(음성인식)로 되읽었을 때 스크립트와 단어 100% 일치했습니다 — "알아들을 수 있는 수준"은 충족합니다. 자연스러움의 정도는 직접 들어보셔야 판단되는 부분이라, 두 링크를 비교 재생해 보시고 더 나은 쪽을 낭독테스트 기본 육성으로 확정하면 그 톤으로 통일 생성하겠습니다.
-
-속도 관련 실측: 이 스크립트(공백 제외 약 100자)를 두 육성 모두 약 21초 만에 읽었습니다 — 자연 발화 기준 약 280자/분 수준입니다. 여기서 앞서 정리한 방식이 그대로 적용됩니다:
-
-이 기본 파일 하나(고품질 1회 생성)를 기준으로, 사이트 재생에서 피치 보존 배속을 0.7×~1.6×로 걸면 약 200~450자/분까지 커버됩니다 — 이 구간에서는 왜곡 없이 알아들을 수 있는 게 일반적인 한계선입니다.
-그 이상(고급 연습 속도)이 필요해지면 그때만 쉼 압축 + 사전 타임스트레치 파일을 추가하는 하이브리드로 갑니다. 매 속도별 전체 재생성은 불필요합니다.
-정리 — 오늘 확정된 것 3가지: ① 11/28·11/29 JSON 삭제로 90편(페이지 10단위 정렬), ② 스크립트 3줄 노출 버그는 줄 수 측정 방식 교정으로 수정(index_수정본_20261204.html 전달됨 — GitHub에 교체 반영하시면 됩니다), ③ 낭독 육성은 위 두 샘플 중 하나로 확정 후 속도는 배속 조절로 대응.
-
-샘플을 들어보시고 육성을 확정해 주시면, 낭독테스트 페이지에 오디오 플레이어 + 배속 조절(0.7~1.6×)을 붙인 다음 수정본을 만들어 드리겠습니다.
-
-1 file produced
-index_수정본_20261204
-.html
-HTML · 스크립트 3줄 노출 버그 수정본 index.html
-
-열기
-
-
-
-무조건 애들레인으로 해줘. 쿠온은 너무 목소리가 째진다. 
-그러면 애들레인의 경우라면 스크립트당 하나의 파일이 생성된다고 가정할때 파일을 어떻게 데이터 관리를 하는거야?
-
-
-
-
-
-
-
-
-Copy
-
-
-
-
-애들레인으로 확정했습니다. 육성은 앞으로 Adeline 하나로 통일 생성합니다.
-
-파일·데이터 관리 설계는 이렇게 갑니다.
-
-추천 구조 — "날짜_순번" 키 + JSON에 경로 필드 한 줄
-Copyrepo/
-├─ data/2026-12-04.json          ← 각 기사 항목에 "audio" 필드만 추가
-│     picked[0] = { title, src, body, ..., "audio": "audio/editorial/2026-12-04_01.mp3" }
-└─ audio/editorial/
-     ├─ 2026-12-04_01.mp3
-     ├─ 2026-12-04_02.mp3
-     └─ ...
-핵심 결정 3가지:
-
-① 파일명은 채번(no)이 아니라 날짜_그날순번으로. 오늘 11/28·11/29를 지워서 봤듯이, 채번은 날짜 삭제만 해도 전체가 밀립니다. 날짜+순번은 절대 변하지 않는 안정적인 키입니다. JSON의 audio 필드가 파일을 가리키고, 사이트는 이 필드가 있으면 파일 재생 플레이어(배속 0.7~1.6×)를, 없으면 지금처럼 웹음성으로 폴백 — 그래서 오디오가 늦게 생겨도 사이트가 깨지지 않습니다.
-
-② 용량은 압축으로 관리. 낭독용은 음질 32kbps 모노 MP3로도 충분합니다. 23초 기준 약 90KB — 하루 10편 ≈ 1MB/일, 연간 약 350MB로 GitHub Pages 1GB 한도 안에서 2년 반 이상 갑니다.
-
-③ 생성 시점이 실제 병목. GitHub Actions는 TTS를 못 부르므로(유료 API 키 필요) 현실적인 옵션은 둘 중 하나입니다:
-
-방식	흐름	비용 감안 포인트
-여기서 배치 생성	원하시는 날 말하면 나는 그날 10편을 애들레인으로 일괄 생성해 커밋	표준 등록 1크레딧/20자 기준, 사설 1편(공백제외 700~1,000자) ≈ 35~50 크레딧/편 → 하루 10편이면 350~500 크레딧/일. turbo 등록(1/40자)이면 절반
-ElevenLabs 무료 키 자동화	본인 계정 무료 키(월 1만 자)를 Actions 시크릿으로 넣으면 매일 새벽 수집 직후 자동 생성	월 1만 자면 하루 약 330자분 — 전편은 불가, 낭독용 1~2편만 자동화 가능
-솔직한 판단을 붙이면: 매일 전편 자동 생성은 표준 등록 기준 하루 수백 크레딧이라 권하기 어렵고, "날 독해 연습 하고 싶은 날의 몇 편만 여기서 만들어 달라" 방식이 비용 대비 가장 효율적입니다. 폴백(웹음성)이 있으니 오디오 없는 날은 기존처럼 쓰면 되고요.
-
-원하시면 다음 수정본에서 audio 필드가 있을 때 플레이어+배속 조절이 뜨는 부분을 먼저 붙여 두고, 오디오는 필요한 날짜를 지정해 주시면 애들레인 육성으로 생성해 커밋까지 진행하겠습니다.
-
-
-
-
-네 — 다음 수정본에 audio 필드 있으면 플레이어+0.7~1.6배속 뜨고 없으면 웹음성 폴백하도록 먼저 붙여줘
-11/28, 11/29처럼 지운 날짜가 있을 때 audio 필드 경로가 깨지지 않는지도 처리해줘
-파일명 날짜_순번 채번 규칙을 data 구조 예시랑 같이 실제 코드로 보여줘
-연간 350MB 추정이 32kbps 모노 기준 맞는지 계산 근거 다시 확인해줘
-무료 할당량을 사용 중이며 크레딧이 소모되지 않습니다
-사용량 보기 ›
-
-
-
-
-
-
-index_수정본_20261204
-.html
-미리보기
-코드
-
-
-
-다운로드
-
-
-Copy<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -1454,7 +683,7 @@ select.inp{font-weight:500}
             <select id="ttsPick" class="inp" style="flex:0 1 420px" onchange="loadTts()"></select>
           </label>
           <label class="sel-lbl">말하기 속도
-            <input type="range" id="ttsRate" class="range" min="0.5" max="1.6" step="0.05" value="1" oninput="document.getElementById('ttsRateVal').textContent=(+this.value).toFixed(2)+'배'">
+            <input type="range" id="ttsRate" class="range" min="0.5" max="1.6" step="0.05" value="1" oninput="document.getElementById('ttsRateVal').textContent=(+this.value).toFixed(2)+'배';const __a=document.getElementById('ttsAudio');if(__a)__a.playbackRate=+this.value;">
             <b id="ttsRateVal" style="font-family:var(--num);font-size:12.5px;color:var(--brand);width:42px">1.00배</b>
           </label>
           <button class="chip" id="ttsMask" onclick="toggleTtsMask()">원문 가리기</button>
@@ -1533,9 +762,15 @@ select.inp{font-weight:500}
       <div class="chart-2">
         <div class="chart-card">
           <h3>취약 글자 TOP</h3>
-          <div class="desc">오자·탈자가 발생한 원문 글자 빈도</div>
+          <div class="desc">2회 이상 반복해서 틀린 원문 글자 빈도 — 한 번 틀린 글자는 취약에 담지 않습니다</div>
           <div class="bars" id="weakChart"></div>
         </div>
+      </div>
+      <div class="chart-card">
+        <h3>반복 취약 패턴</h3>
+        <div class="desc">2회 이상 틀린 글자의 앞·뒤 문맥 — 비슷한 패턴이 반복되는지 확인하세요</div>
+        <div id="weakPat"></div>
+      </div>
         <div class="chart-card">
           <h3>혼동 자모 TOP</h3>
           <div class="desc">원문 글자 → 잘못 친 글자(초성 기준) — 예: ㄱ→ㄴ은 &#39;ㄱ&#39; 자리를 &#39;ㄴ&#39;으로 잘못 입력한 경우</div>
@@ -1563,9 +798,6 @@ select.inp{font-weight:500}
         <button class="chip on" data-vf="all" onclick="setVFilt('all',this)">전체</button>
         <button class="chip" data-vf="auto" onclick="setVFilt('auto',this)">오답 수집</button>
         <button class="chip" data-vf="manual" onclick="setVFilt('manual',this)">직접 추가</button>
-        <span style="margin-left:auto"></span>
-        <button class="chip mini" onclick="startVocabTest('ko')">한글 낭독 테스트</button>
-        <button class="chip mini" onclick="startVocabTest('num')">숫자 낭독 테스트</button>
       </div>
       <div class="settings" style="margin-top:0;margin-bottom:12px">
         <div class="set-row compact">
@@ -1578,6 +810,15 @@ select.inp{font-weight:500}
             <div class="chart-card" id="vocabTestCard" style="display:none;margin-top:12px">
         <h3>단어장 낭독 테스트</h3>
         <div class="desc">단어가 가려진 상태로 소리납니다. 소리를 듣고 그대로 받아쓰세요.</div>
+        <div class="btn-row" style="margin-bottom:10px">
+          <label class="sel-lbl">오답 필터
+            <select id="vocabTestMin" onchange="void 0">
+              <option value="0" selected>전체</option><option value="3">3회 이상 오답</option><option value="5">5회 이상 오답</option><option value="10">10회 이상 오답</option>
+            </select>
+          </label>
+          <button class="btn primary" onclick="startVocabTest()">▶ 테스트 시작</button>
+          <button class="btn" onclick="randomVocabSpeak()">▶ 랜덤 듣기</button>
+        </div>
         <div class="tts-quote" id="vocabQuote"></div>
         <div class="tts-ctl">
           <button class="btn primary" onclick="speakVocabWord(vocabTestWord)">▶ 다시 듣기</button>
@@ -2832,29 +2073,22 @@ function accAddWrong(marks, mT){
 function renderAccWrong(){
   const box=document.getElementById("accWrongBox"), list=document.getElementById("accWrongList");
   if(!box||!list) return;
-  /* 과거 연습기록 누적분(이번 채점분 포함 — accAddWrong에서 먼저 합산됨)을 그대로 표시 */
+  /* 이번 테스트에서 틀린 덩어리만 표시 — 과거 누적과 섞지 않는다 */
   let hist={};
   try{ hist=sGet("accWordsAll",{})||{}; }catch(e){}
-  const arr=Object.entries(hist).sort((a,b)=>b[1].n-a[1].n);
+  const arr=Object.entries(accWrong).sort((a,b)=>b[1].n-a[1].n);
   if(!arr.length){ box.classList.remove("show"); return; }
   list.innerHTML=arr.map(([c,e])=>{
+    const hN=(hist[c]&&hist[c].n)||0;
     const det=[];
     if(e.o) det.push("오자 "+e.o); if(e.t) det.push("탈자 "+e.t); if(e.x) det.push("첨자 "+e.x);
     const wt=Object.entries(e.wt||{}).map(([w,n2])=>w+"×"+n2).join(",");
-    const cur = (e.lastRun===accRun);
-    /* 틀린 글자 강조: 정자(괄호안에 오자) — 진한 회색 */
-    let bodyHtml;
-    const ks=(e.ks||[]).filter(k=>k.pos!=null && k.pos<c.length);
-    if(ks.length){
-      const chars=Array.from(c);
-      bodyHtml=chars.map((ch,i)=>{
-        const k=ks.find(x=>x.pos===i);
-        if(k && k.t!=="tal") return `<b style="color:var(--ink)">${esc(ch)}(${esc(k.w||"?")})</b>`;
-        if(k) return `<b style="color:var(--ink)">${esc(ch)}(∅)</b>`;
-        return esc(ch);
-      }).join("");
-    } else bodyHtml=esc(c);
-    return `<span class="aw${cur?"":" old"}" title="누적 ${e.n}회 · ${cur?"이번 테스트에서도 틀림":"지난 테스트에서만 틀림"}${det.length?" · "+det.join(" · "):""}${wt?" · 잘못 친 글자: "+wt:""}"><span class="awdot"></span><span class="awc">${bodyHtml}</span></span>`;
+    /* 처음 틀린 오답은 단어만 — 문맥·통계 표시는 반복된 오답부터 */
+    const isFirst = hN<=1 && e.n<=1;
+    const label = isFirst ? (c.split(/\s+/).pop()||c) : c;
+    const tt = isFirst ? "이번에 처음 틀린 단어"
+      : `누적 ${hN}회 틀림${det.length?" · "+det.join(" · "):""}${wt?" · 잘못 친 글자: "+wt:""}`;
+    return `<span class="aw" title="${tt}"><span class="awdot"></span><span class="awc">${esc(label)}</span></span>`;
   }).join("");
   box.classList.add("show");
 }
@@ -3114,14 +2348,27 @@ function clearSessions(){
   showToast("연습 기록을 삭제했습니다");
 }
 /* ── 취약 글자·혼동·단어 집계 ─────────────────── */
+/* 취약 글자는 "반복해서 틀린 글자"만 의미 있게: 1회 오답은 눈에 띄지 않게 하고,
+   2회 이상부터 취약으로 친다. 이때 원문 기준 앞·뒤 글자를 함께 모아 반복 패턴을 분석한다. */
+function srcCharAt(mT, ti, off){
+  try{
+    if(!mT||!mT.src||!mT.oi) return "";
+    const i=mT.oi[ti]; if(i==null) return "";
+    const j=i+off; if(j<0||j>=mT.src.length) return "";
+    const ch=mT.src[j]; return /\s/.test(ch)?"":ch;
+  }catch(e){ return ""; }
+}
 function addWeakChars(pairs){
-  const weak = sGet("weak", {}), conf = sGet("conf", {});
+  const weak = sGet("weak2", {}), conf = sGet("conf", {});
   pairs.forEach(p=>{
     if(!p.c) return;
-    weak[p.c] = (weak[p.c]||0)+1;
     if(p.w) conf[p.c+"→"+p.w] = (conf[p.c+"→"+p.w]||0)+1;
+    const e = weak[p.c]||(weak[p.c]={n:0,pre:{},nxt:{}});
+    e.n++;
+    if(p.pre) e.pre[p.pre]=(e.pre[p.pre]||0)+1;
+    if(p.nxt) e.nxt[p.nxt]=(e.nxt[p.nxt]||0)+1;
   });
-  sSet("weak", weak); sSet("conf", conf);
+  sSet("weak2", weak); sSet("conf", conf);
 }
 function normSpaced(mT){
   let text=""; const starts=[];
@@ -3145,8 +2392,8 @@ function wordAt(mT, i){
 function collectErrors(marks, mT){
   const pairs=[], words={}, wordsNum={};
   marks.forEach(mk=>{
-    if(mk.t==="oja") pairs.push({c:mk.c, w:mk.w});
-    else if(mk.t==="tal") pairs.push({c:mk.c, w:""});
+    if(mk.t==="oja") pairs.push({c:mk.c, w:mk.w, pre:srcCharAt(mT,mk.ti,-1), nxt:srcCharAt(mT,mk.ti,1)});
+    else if(mk.t==="tal") pairs.push({c:mk.c, w:"", pre:srcCharAt(mT,mk.ti,-1), nxt:srcCharAt(mT,mk.ti,1)});
   });
   addWeakChars(pairs);
   marks.forEach(mk=>{
@@ -3158,9 +2405,32 @@ function collectErrors(marks, mT){
   });
   /* 세션당 수집 상한 — 입력이 크게 부족해 단어가 폭주하는 것을 막는다 */
   const wm = sGet("words", {}), nm = sGet("words_num", {});
-  topN(words, 25).forEach(([w,n])=>{ wm[w]=(wm[w]||0)+n; addVocabWord(w, n, true); });
-  topN(wordsNum, 25).forEach(([w,n])=>{ nm[w]=(nm[w]||0)+n; addVocabWord(w, n, true); });
+  /* 2회 이상 틀린 오답만 단어장에 수집 — 한 번 틀린 단어는 수집하지 않는다 */
+  topN(words, 25).forEach(([w,n])=>{
+    wm[w]=(wm[w]||0)+n;
+    if((wm[w]||0)>=2) addVocabWord(w, n, true);
+  });
+  topN(wordsNum, 25).forEach(([w,n])=>{
+    nm[w]=(nm[w]||0)+n;
+    if((nm[w]||0)>=2) addVocabWord(w, n, true);
+  });
   sSet("words", wm); sSet("words_num", nm);
+  /* 3회 이상 반복 오답의 문맥 패턴용 — 앞·뒤 어절을 함께 집계 */
+  try{
+    const wctx=sGet("words_ctx",{});
+    const eoj = normSpaced(mT).text.split(/\s+/).filter(Boolean);
+    const upd=(w)=>{
+      const c=wctx[w]||(wctx[w]={pre:{},nxt:{}});
+      eoj.forEach((e2,i2)=>{
+        if(e2===w){
+          if(i2>0) c.pre[eoj[i2-1]]=(c.pre[eoj[i2-1]]||0)+1;
+          if(i2<eoj.length-1) c.nxt[eoj[i2+1]]=(c.nxt[eoj[i2+1]]||0)+1;
+        }
+      });
+    };
+    Object.keys(words).forEach(upd); Object.keys(wordsNum).forEach(upd);
+    sSet("words_ctx", wctx);
+  }catch(e){}
 }
 /* ── 단어장 ─────────────────── */
 function getVocab(){ const v = sGet("vocab", []); return Array.isArray(v)?v:[]; }
@@ -3199,12 +2469,22 @@ function delVocab(w){
   renderVocab(); renderStats();
   showToast("삭제했습니다");
 }
+/* 3회 이상 반복 오답 단어의 문맥 패턴 — 앞·뒤 어절 최다 조합을 단어장에 표시 */
+function vocabPatTxt(w){
+  let ctx=null; try{ ctx=sGet("words_ctx",{})[w]; }catch(e){}
+  if(!ctx) return "";
+  const top=o=>{ const x=Object.entries(o||{}).sort((a,b)=>b[1]-a[1])[0]; return x?x[0]:null; };
+  const pre=top(ctx.pre), nxt=top(ctx.nxt);
+  if(!pre&&!nxt) return "";
+  return ` · 패턴 ${pre?pre+"+":""}단어${nxt?"+"+nxt:""}`;
+}
 function renderVocab(){
   const box = document.getElementById("vocabBox");
   if(!box) return;
-  const all = getVocab().sort((a,b)=>(b.last||0)-(a.last||0));
+  const all = getVocab().sort((a,b)=>((b.cnt||1)-(a.cnt||1)) || ((b.last||0)-(a.last||0)));   /* 오답 빈도순 */
   const cnt = document.getElementById("vCount"); if(cnt) cnt.textContent = all.length;
-  vListNow = all.filter(v=> vFilter==="all" ? true : (vFilter==="auto" ? v.auto : v.manual));
+  const autoOk = v=> v.manual || (v.cnt||1)>=2;   /* 오답 수집분은 2회 이상 틀린 것만 노출 */
+  vListNow = all.filter(v=> (vFilter==="all" ? true : (vFilter==="auto" ? v.auto : v.manual)) && autoOk(v));
   if(!vListNow.length){
     box.innerHTML = `<div class="empty"><b>${all.length ? "조건에 맞는 단어가 없습니다" : "아직 모은 단어가 없습니다"}</b>연습 후 채점하면 틀린 단어가 자동으로 모입니다.<br>위 입력창으로 직접 추가할 수도 있습니다.</div>`;
     return;
@@ -3213,7 +2493,7 @@ function renderVocab(){
     <div class="vitem">
       <span class="w">${esc(v.w)}</span>
       <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가" : "오답 수집")}</span>
-      <span class="m">${v.cnt||1}회 · ${relDate(v.last)}</span>
+      <span class="m">${v.cnt||1}회 · ${relDate(v.last)}${(v.cnt||1)>=3?vocabPatTxt(v.w):""}</span>
       <span class="acts">
         <button class="chip mini" onclick="speakVocab(${i})" title="소리로 듣기">▶</button>
         <button class="icon-btn" onclick="delVocab('${esc(v.w)}')" title="삭제" aria-label="삭제">✕</button>
@@ -3227,39 +2507,56 @@ function renderVocab(){
 }
 function speakVocab(i){
   const v = vListNow[i]; if(!v) return;
-  try{
-    speechSynthesis.cancel();
-    speakWithLead(()=>{
-      const u = new SpeechSynthesisUtterance(v.w);
-      u.lang="ko-KR"; u.rate=0.85;
-      speechSynthesis.speak(u);
-    });
-  }catch(e){ showToast("이 브라우저는 음성 재생을 지원하지 않습니다"); }
+  speakVocabWord(v.w, 1);
 }
 /* 단어장 낭독 테스트 */
-let vocabTestWord="", vocabTestKind="ko";
-function startVocabTest(kind){
-  vocabTestKind = kind||"ko";
-  const pool = getVocab().filter(v=>kindOf(v.w)===vocabTestKind);
-  if(!pool.length){ showToast(vocabTestKind==="num" ? "수집된 숫자가 아직 없습니다" : "수집된 한글 단어가 아직 없습니다"); return; }
+let vocabTestWord="";
+function vocabTestPool(){
+  const min = +((document.getElementById("vocabTestMin")||{}).value || 0);
+  return getVocab().filter(v=>(v.cnt||1)>=min);
+}
+function startVocabTest(){
+  const pool = vocabTestPool();
+  if(!pool.length){ showToast("조건에 맞는 단어가 아직 없습니다"); return; }
   const card = document.getElementById("vocabTestCard");
   if(card) card.style.display="block";
   vocabTestWord = pool[Math.floor(Math.random()*pool.length)].w;
   const q = document.getElementById("vocabQuote");
-  if(q) q.innerHTML = `<span class="mask">${esc(vocabTestWord)}</span><div class="type-hint" style="margin-top:6px">2초 후 낭독됩니다…</div>`;
+  if(q) q.innerHTML = `<span class="mask">${esc(vocabTestWord)}</span><div class="type-hint" style="margin-top:6px">잠시 후 낭독됩니다…</div>`;
   const r = document.getElementById("vocabTestRes"); if(r) r.innerHTML="";
   const inp = document.getElementById("vocabAnswer"); if(inp) inp.value="";
-  speakVocabWord(vocabTestWord);
+  speakVocabWord(vocabTestWord, 2);
   if(card) card.scrollIntoView({behavior:"smooth", block:"nearest"});
 }
-function speakVocabWord(w){
+function randomVocabSpeak(){
+  const pool = vocabTestPool();
+  if(!pool.length){ showToast("조건에 맞는 단어가 아직 없습니다"); return; }
+  let w = vocabTestWord;
+  if(pool.length>1){ let g=0; while(w===vocabTestWord && g<10){ w=pool[Math.floor(Math.random()*pool.length)].w; g++; } }
+  vocabTestWord = w;
+  const card=document.getElementById("vocabTestCard");
+  if(card) card.style.display="block";
+  const q=document.getElementById("vocabQuote");
+  if(q) q.innerHTML=`<span class="mask">${esc(w)}</span><div class="type-hint" style="margin-top:6px">랜덤 낭독 중…</div>`;
+  const r=document.getElementById("vocabTestRes"); if(r) r.innerHTML="";
+  const inp=document.getElementById("vocabAnswer"); if(inp) inp.value="";
+  speakVocabWord(w, 2);
+}
+/* 귀에 잘 들리도록: 느린 속도(0.55)로 낭독하고, 짧은 단어는 두 번 들려준다 — onend로 이어 붙여 소리가 끊기지 않게 */
+function speakVocabWord(w, times){
   try{
-    speakWithLead(()=>{
-      const u = new SpeechSynthesisUtterance(w);
-      u.lang="ko-KR"; u.rate=0.85;
+    if(!("speechSynthesis" in window)){ showToast("이 브라우저는 음성 재생을 지원하지 않습니다"); return; }
+    speechSynthesis.cancel();
+    const n=Math.max(1, times||1);
+    const say=(left)=>{
+      const u=new SpeechSynthesisUtterance(w);
+      u.lang="ko-KR"; u.rate=0.55; u.pitch=1;
+      u.onend=()=>{ if(left>1) setTimeout(()=>say(left-1), 700); };
+      u.onerror=()=>{ if(left>1) setTimeout(()=>say(left-1), 700); };
       speechSynthesis.speak(u);
-    });
-  }catch(e){}
+    };
+    setTimeout(()=>say(n), 200);
+  }catch(e){ showToast("음성 재생 중 문제가 발생했습니다"); }
 }
 function closeVocabTest(){
   const card = document.getElementById("vocabTestCard");
@@ -3437,19 +2734,31 @@ function renderStats(){
         </div>`).join("");
     }
   }
-  const weak = sGet("weak", {});
+  const weak = sGet("weak2", {});
   const weakChart = document.getElementById("weakChart");
   if(weakChart){
-    const t = topN(weak, 20);
-    if(!t.length) weakChart.innerHTML = `<div class="empty">취약 글자 데이터가 없습니다</div>`;
+    /* 1회 틀린 글자는 취약에서 제외 — 2회 이상 반복된 글자만 표시 */
+    const t = Object.entries(weak).filter(([k,v])=>v.n>=2).sort((a,b)=>b[1].n-a[1].n).slice(0,20);
+    if(!t.length) weakChart.innerHTML = `<div class="empty">2회 이상 틀린 취약 글자가 아직 없습니다 — 반복해서 틀린 글자부터 여기에 쌓입니다</div>`;
     else{
-      const max = t[0][1];
+      const max = t[0][1].n;
       weakChart.innerHTML = t.map(([k,v])=>`
         <div class="bar-row">
           <span class="bar-lbl">${esc(k)}</span>
-          <span class="bar-track"><i class="bar-fill rose" style="width:${Math.max(4, v/max*100)}%"></i></span>
-          <span class="bar-n">${v}회</span>
+          <span class="bar-track"><i class="bar-fill rose" style="width:${Math.max(4, v.n/max*100)}%"></i></span>
+          <span class="bar-n">${v.n}회</span>
         </div>`).join("");
+    }
+    /* 반복 취약 패턴: 앞·뒤 문맥이 비슷하게 반복되는지 표시 */
+    const pat=document.getElementById("weakPat");
+    if(pat){
+      const rows=t.map(([k,v])=>{
+        const top=o=>{const x=Object.entries(o||{}).sort((a,b)=>b[1]-a[1])[0];return x?`'${x[0]}'(${x[1]}회)`:null;};
+        const pre=top(v.pre), nxt=top(v.nxt);
+        if(!pre&&!nxt) return "";
+        return `<div class="type-hint" style="margin-top:4px"><b style="font-family:var(--mono)">${esc(k)}</b> — ${pre?`앞 ${pre}`:""}${pre&&nxt?" · ":""}${nxt?`뒤 ${nxt}`:""} 위치에서 반복 틀림</div>`;
+      }).join("");
+      pat.innerHTML = rows || `<div class="type-hint">반복 오답이 쌓이면 앞뒤 문맥 패턴이 표시됩니다</div>`;
     }
   }
   const conf = sGet("conf", {});
@@ -3535,6 +2844,28 @@ function ttsSpeak(){
   const g0=document.getElementById("ttsGradeBtn"); if(g0) g0.classList.add("run-hidden");
   const e = editorials[ttsIdx];
   const rate = +(document.getElementById("ttsRate")||{value:1}).value;
+  const p = document.getElementById("ttsPlay");
+  /* 아나운서 낭독 파일(audio 필드)이 있으면 그 오디오로 재생 — 배속 조절은 피치를 보존해 왜곡 최소화 */
+  if(e && e.audio){
+    let a=document.getElementById("ttsAudio");
+    if(!a){ a=document.createElement("audio"); a.id="ttsAudio"; a.preload="auto"; document.body.appendChild(a); }
+    if(!a.dataset.src || a.dataset.src!==e.audio){ a.dataset.src=e.audio; a.src=e.audio; }
+    a.playbackRate=rate;
+    if("preservesPitch" in a) a.preservesPitch=true;
+    a.onended=()=>{ ttsStop(); };
+    try{ a.currentTime=0; }catch(err){}
+    a.play().catch(()=>{ showToast("오디오 파일 재생 실패 — 웹음성으로 낭독합니다"); __ttsWebSpeak(e, rate); });
+    if(!ttsTimer){ ttsStart = Date.now(); ttsTimer = setInterval(()=>{
+      const el = document.getElementById("ttsElapsed");
+      if(el) el.textContent = fmt(ttsElapsed + (Date.now()-ttsStart)/1000);
+    }, 250); }
+    if(p) p.textContent = "▶ 낭독 중";
+    return;
+  }
+  __ttsWebSpeak(e, rate);
+  if(p) p.textContent = "▶ 낭독 중";
+}
+function __ttsWebSpeak(e, rate){
   try{
     speakWithLead(()=>{
       const u = new SpeechSynthesisUtterance((e.body||"").replace(/\\엔/g,"\n"));
@@ -3546,12 +2877,11 @@ function ttsSpeak(){
       }, 250); }
     });
   }catch(err){}
-  const p = document.getElementById("ttsPlay");
-  if(p) p.textContent = "▶ 낭독 중";
 }
 function ttsGradeShow(){ const g=document.getElementById("ttsGradeBtn"); if(g) g.classList.remove("run-hidden"); }
 function ttsStop(){
   try{ speechSynthesis.cancel(); }catch(e){}
+  const __a=document.getElementById("ttsAudio"); if(__a){ try{ __a.pause(); }catch(err){} }
   ttsGradeShow();
   if(ttsTimer){ ttsElapsed += (Date.now()-ttsStart)/1000; clearInterval(ttsTimer); ttsTimer=null; ttsStart=null; }
   const p = document.getElementById("ttsPlay");
@@ -3794,6 +3124,7 @@ document.addEventListener("keydown", ev=>{
           chars: ch,
           hdr: p.hdr || (READ_TYPE==="editorial" ? (p.src||p.outlet||"사설") : HDR_OF[READ_TYPE]),
           body: bodyTxt,
+          audio: p.audio || "",
           lv: ch < 950 ? 1 : (ch <= 1050 ? 2 : 3)
         });
       });
