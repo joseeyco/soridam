@@ -4,7 +4,7 @@
       sitemap.xml 도 빈 응답(1바이트) → 후보 URL 0개로 매일 실패하던 문제 수정.
       Bing News RSS(정적 XML)에서 president.go.kr/speeches 링크를 먼저 모으고,
       실패 시 기존 목록/사이트맵 경로를 보조로 사용한다.
-기준: 최신 대통령 연설 전문 · 700~1,090자(공백 제외) · 일 5편 · 과거 수집분 중복 금지"""
+기준: 최신 대통령 연설 전문 · 700~1,090자(공백 제외) · 일 1편 · 과거 수집분 중복 금지"""
 import os, re, json, sys, time, urllib.parse, html as H
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +12,7 @@ import collect_editorials as ce
 
 BASE = "https://www.president.go.kr/speeches"
 OUTDIR = "data/speech"
-PICK = 5
+PICK = 1
 SPEECH_URL = re.compile(r"https?://www\.president\.go\.kr/speeches/[A-Za-z0-9]+")
 
 
@@ -158,7 +158,7 @@ def main():
         print("speech FAIL: 새 후보 없음", file=sys.stderr, flush=True)
         return 1
     out = {"date": today, "type": "speech",
-           "criteria": "대통령실 연설문 자료실 · 최신 연설 전문 · 700~1,090자(공백 제외) · 일 5편 · 과거 수집분 중복 금지",
+           "criteria": "대통령실 연설문 자료실 · 최신 연설 전문 · 700~1,090자(공백 제외) · 일 1편 · 과거 수집분 중복 금지",
            "picked": picked}
     json.dump(out, open(f"{OUTDIR}/{today}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"speech 저장: {OUTDIR}/{today}.json ({len(picked)}편)", flush=True)
