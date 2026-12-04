@@ -11,7 +11,7 @@ permissions:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -27,10 +27,20 @@ jobs:
           python collect_speech.py || echo "연설체 후보 없음 — 스킵"
           python renumber.py
 
+      - name: 연설체 아나운서 낭독 오디오 생성 (무료 크레딧 내에서 주 2~3편)
+        env:
+          ELEVENLABS_KEY: ${{ secrets.ELEVENLABS_KEY }}
+        run: |
+          if [ -z "$ELEVENLABS_KEY" ]; then
+            echo "ELEVENLABS_KEY 시크릿 미등록 — 오디오 생성 건너뜀"
+          else
+            python gen_speech_audio.py || echo "오디오 생성 실패 — 다음 실행에서 재시도"
+          fi
+
       - name: 결과 커밋
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
-          git diff --cached --quiet && echo "변화 없음" || git commit -m "사설 수집 $(date -u -d '+9 hours' +%Y-%m-%d) [skip ci]"
+          git add data/ audio/
+          git diff --cached --quiet && echo "변화 없음" || git commit -m "사설 수집+낭독오디오 $(date -u -d '+9 hours' +%Y-%m-%d) [skip ci]"
           git push
