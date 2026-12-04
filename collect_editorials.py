@@ -576,7 +576,7 @@ MARKERS = {  # 신문사별 본문 컨테이너(id/class) 패턴 — 없으면 G
     "hani.co.kr": re.compile(r"article-text|article_text", re.I),
     "donga.com": re.compile(r"article_txt", re.I),
     "munhwa.com": re.compile(r"news_body_area|articlebody", re.I),
-    "mk.co.kr": re.compile(r"art_body|plain_txt|txt_article", re.I),
+    "mk.co.kr": re.compile(r"news_cnt_detail_wrap|art_body|plain_txt|txt_article", re.I),  # v6.2: 마크업 개편 반영(itemprop 본문 컨테이너)
     "hankyung.com": re.compile(r"news-view|article-body", re.I),
     "segye.com": re.compile(r"article_body|articlebody", re.I),
 }
@@ -615,7 +615,7 @@ class BodyGrabber(HTMLParser):
     @staticmethod
     def _attr_text(attrs):
         d = dict(attrs)
-        return f'{d.get("id") or ""} {d.get("class") or ""}'
+        return f'{d.get("id") or ""} {d.get("class") or ""} {d.get("itemprop") or ""}'
 
     def handle_starttag(self, tag, attrs):
         if self.done:
