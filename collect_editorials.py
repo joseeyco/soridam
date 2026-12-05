@@ -574,6 +574,8 @@ GENERIC_MARKER = re.compile(
 MARKERS = {  # 신문사별 본문 컨테이너(id/class) 패턴 — 없으면 GENERIC_MARKER
     "chosun.com": re.compile(r"article-body|article_body", re.I),
     "hani.co.kr": re.compile(r"article-text|article_text", re.I),
+    "joongang.co.kr": re.compile(r"article_body", re.I),  # v6.3: 실본문 컨테이너(범용 마커가 넓은 래퍼를 잡는 사고 예방)
+    "khan.co.kr": re.compile(r"content_text", re.I),  # v6.3: 본문 컨테이너(5개 분절 — 첫 컨테이너 미달 시 P폴백으로 전문 복원)
     "donga.com": re.compile(r"article_txt", re.I),
     "munhwa.com": re.compile(r"news_body_area|articlebody", re.I),
     "mk.co.kr": re.compile(r"news_cnt_detail_wrap|art_body|plain_txt|txt_article", re.I),  # v6.2: 마크업 개편 반영(itemprop 본문 컨테이너)
@@ -818,6 +820,10 @@ def clean_text(raw, html_mode=False):
 def extract_text(url, base_domain):
     try:
         if not re.search(rf"https?://(www\.)?([a-z0-9-]+\.)*{re.escape(base_domain)}(/|$)", url):
+            return None
+        _pu = urllib.parse.urlsplit(url)  # v6.3: 경로·쿼리 모두에 숫자가 없으면 목록 페이지 — 수집 차단
+        if not re.search(r"\d", _pu.path + "?" + _pu.query):
+            return None
             return None
         d = decode_page(url)
         d = prune_noise_blocks(d, url)          # v6.1 추천기사 모듈 원천 제거
