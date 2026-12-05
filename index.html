@@ -655,8 +655,7 @@ select.inp{font-weight:500}
         <!-- 듣고치기: 오디오 재생 + 가려진 스크립트 -->
         <div id="hearPane" class="hear-body" style="display:none">
           <div class="player">
-            <button class="pctrl" id="btnHear" onclick="toggleHear()" aria-label="재생">▶ 재생</button>
-            <input class="elkey-in" id="elKeyIn" type="password" placeholder="ElevenLabs API 키(선택) — 입력 시 자연스러운 음성" oninput="sSet('elKey',this.value.trim())">
+            <button class="pctrl play-wide" id="btnHear" onclick="toggleHear()" aria-label="재생"><span id="hearLabel">▶ 재생</span></button>
             <span class="p-time">남은 시간 <b id="hRemain">00:00</b></span>
             <div class="p-bar"><i id="hbar"></i></div>
             <span class="p-time" id="hElapsedWrap">경과 <b id="hElapsed">00:00</b></span>
@@ -1082,6 +1081,8 @@ function hdrOf(e){
 }
 /* 헤더: 라벨 배지 대신 제목 앞에 텍스트로 [출처] 를 붙인다 */
 function hdrBadge(label){ return `[${esc(label||"사설")}] `; }
+/* 사설만 신문사를 보여주고, 연설체·논설체는 출처를 노출하지 않는다 */
+function srcDisp(e){ return READ_TYPE==="editorial" ? (e.src||"사설") : "—"; }
 let _loadedReadType="";
 let _mainReload=null;
 /* ── 샘플 데이터 (실제 구현 시 매일 자동 수집·갱신) ── */
@@ -1149,7 +1150,7 @@ function renderBoard(){
     <tr onclick="openDetail(${i})"${i===cur?' class="now"':''}>
       <td class="no">${String(e.no).padStart(2,"0")}</td>
       <td class="title">${hdrBadge(hdrOf(e))}${esc(cleanTitle(e.title))}</td>
-      <td class="src">${e.src}</td>
+      <td class="src">${srcDisp(e)}</td>
       <td class="chars">${e.chars}자</td>
       <td class="lv"><span class="badge">${LV[e.lv].name}</span></td>
       <td class="date">${edDate(e)}</td>
@@ -1190,7 +1191,7 @@ function openDetail(i, skipPush){
   const e = editorials[i];
   document.getElementById("dNo").textContent = `[${hdrOf(e)}] ${String(e.no).padStart(2,"0")}`;
   document.getElementById("dTitle").textContent = cleanTitle(e.title);
-  document.getElementById("dSrc").textContent = e.src;
+  document.getElementById("dSrc").textContent = srcDisp(e);
   const dd=document.getElementById("dDate"); if(dd) dd.textContent = edDate(e);
   document.getElementById("pageList").classList.remove("show");
   document.getElementById("pageDetail").classList.add("show");
@@ -1220,7 +1221,7 @@ function toggleListPop(ev){
   ev && ev.stopPropagation();
   const pop=document.getElementById("listPop");
   if(pop.style.display==="block"){ pop.style.display="none"; return; }
-  pop.innerHTML = `<div class="lp-head"><span class="n">번호</span><span class="tt">제목</span><span class="m">신문사 · 글자수</span></div>` + editorials.map((e,i)=>`      <button onclick="event.stopPropagation();openDetail(${i});document.getElementById('listPop').style.display='none'"><span class="n">${String(e.no).padStart(2,"0")}</span><span class="tt">${esc(cleanTitle(e.title))}</span><span class="m">${e.src} · ${e.chars}자</span></button>`).join("");
+  pop.innerHTML = `<div class="lp-head"><span class="n">번호</span><span class="tt">제목</span><span class="m">신문사 · 글자수</span></div>` + editorials.map((e,i)=>`      <button onclick="event.stopPropagation();openDetail(${i});document.getElementById('listPop').style.display='none'"><span class="n">${String(e.no).padStart(2,"0")}</span><span class="tt">${esc(cleanTitle(e.title))}</span><span class="m">${srcDisp(e)} · ${e.chars}자</span></button>`).join("");
   pop.style.display="block";
 }
 document.addEventListener("click",ev=>{ const pop=document.getElementById("listPop"); if(pop && !pop.contains(ev.target)) pop.style.display="none"; });
@@ -1627,7 +1628,7 @@ function toggleHear(){
 function startHearPlayback(text){
   playing = true;
   if(!hStart) hStart = Date.now();
-  document.getElementById("btnHear").textContent = "일시정지";
+  document.getElementById("hearLabel").textContent = "일시정지";
   document.getElementById("hbar").style.width = "0%";
   const hr0 = document.getElementById("hRemain");
   if(hr0){ hr0.textContent = "2초 후 시작"; hr0.classList.remove("warn"); }
@@ -1720,16 +1721,29 @@ function startHearBrowserTTS(body, fallbackMsg){
     if(hr){ hr.textContent=fmt(totalS-seg); hr.classList.toggle("warn",totalS-seg<60); }
   },100);
   try{
-    const u=new SpeechSynthesisUtterance(body);
-    u.lang="ko-KR"; u.rate=rate;
-    const v=bestKoVoice(); if(v) u.voice=v;
-    u.onend=()=>{ clearInterval(window.__hbTts);
-      if(!playing) return; if(bar) bar.style.width="100%";
-      if(loopOne && body===target){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); },300); } else stopHear(); };
-    u.onerror=()=>{ clearInterval(window.__hbTts);
-      showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
-      if(playing) stopHear(); };
-    setTimeout(()=>{ try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); } },LEAD_MS);
+    /* 긴 지문을 문장 단위로 잘라 이어 재생 — Chrome은 긴 텍스트를 하나의 utterance로
+       말하다가 오류 없이 조용히 멈추는 결함이 있어, 청킹으로 우회한다 */
+    const sents=String(body).match(/[^.!?\\n]+[.!?]*[\\s]*/g)||[body];
+    const chunks=[]; let buf="";
+    sents.forEach(s=>{ if((buf+s).length>120){ if(buf) chunks.push(buf); buf=s; } else buf+=s; });
+    if(buf) chunks.push(buf);
+    const v=bestKoVoice();
+    let ci=0;
+    const speakNext=()=>{
+      if(!playing) return;
+      if(ci>=chunks.length){ clearInterval(window.__hbTts);
+        if(bar) bar.style.width="100%";
+        if(loopOne && body===target){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); },300); } else stopHear();
+        return; }
+      const u=new SpeechSynthesisUtterance(chunks[ci++]);
+      u.lang="ko-KR"; u.rate=rate; if(v) u.voice=v;
+      u.onend=()=>{ setTimeout(speakNext, 60); };
+      u.onerror=()=>{ clearInterval(window.__hbTts);
+        showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
+        if(playing) stopHear(); };
+      try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); }
+    };
+    setTimeout(speakNext, LEAD_MS);
   }catch(e){
     showToast("이 브라우저는 음성 재생을 지원하지 않습니다");
     if(playing) stopHear();
@@ -1743,7 +1757,7 @@ function stopHear(){
   clearInterval(window.__hbTts);
   if(hearAudio){ try{ hearAudio.pause(); }catch(e){} hearAudio.onended=null; hearAudio.ontimeupdate=null; }
   if(hStart){ hElapsedBase += (Date.now()-hStart)/1000; hStart = null; }
-  const b = document.getElementById("btnHear"); if(b) b.textContent = "▶ 재생";
+  const b = document.getElementById("hearLabel"); if(b) b.textContent = "▶ 재생";
 }
 function toggleLoop(){
   loopOne = !loopOne;
@@ -1754,7 +1768,7 @@ function toggleFull(){
   if(f.style.display==="flex"){ f.style.display="none"; return; }
   const e=editorials[cur];
   document.getElementById("fvBody").textContent=(e.body||"").replace(/\\엔/g,"\n");
-  document.getElementById("fvMeta").textContent=`${e.src} · ${nospaceLen(fitBody(e.body||""))}자`;
+  document.getElementById("fvMeta").textContent=`${srcDisp(e)} · ${nospaceLen(fitBody(e.body||""))}자`;
   f.style.display="flex";
 }
 /* ── 탭 전환 ── */
