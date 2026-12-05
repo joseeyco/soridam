@@ -418,6 +418,25 @@ select.inp{font-weight:500}
 .icon-btn{border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);width:28px;height:28px;border-radius:5px;font-size:13px;line-height:1;padding:0}
 .icon-btn:hover{border-color:var(--rose);color:var(--rose)}
 .chip.mini{padding:4px 10px;font-size:11.5px}
+/* ── 단어장 관리 탭 + 낭독 테스트 집중 모달 (프레임 A) ── */
+.vtabs{display:flex;gap:4px;margin-top:14px;border-bottom:1px solid var(--line)}
+.vtab{border:0;background:none;padding:11px 20px;font-size:14px;font-weight:500;color:var(--ink-soft);cursor:pointer;border-radius:8px 8px 0 0}
+.vtab:hover{background:var(--brand-soft)}
+.vtab.on{background:var(--brand-soft);color:var(--ink);font-weight:700}
+.vtab .n{font-family:var(--num);font-size:11.5px;background:var(--brand);color:#fff;border-radius:10px;padding:1px 7px;margin-left:5px}
+.vtab .n.ghost{background:var(--line-strong);color:var(--ink-soft)}
+.vtoolbar{display:flex;gap:8px;align-items:center;margin:14px 0 4px;flex-wrap:wrap}
+.vsort-note{font-size:12px;color:var(--ink-soft);margin:8px 2px 10px}
+.vitem .vbar{flex:0 0 110px;width:110px;height:5px;background:var(--brand-soft);border-radius:3px;position:relative;overflow:hidden}
+.vitem .vbar i{position:absolute;left:0;top:0;bottom:0;background:var(--brand);border-radius:3px}
+.vitem .ctx{flex:1 1 180px;font-size:12px;color:var(--ink-soft)}
+.vmodal-bg{position:fixed;inset:0;background:rgba(61,54,41,.45);z-index:300;display:flex;align-items:center;justify-content:center;padding:20px}
+.vmodal{width:min(760px,100%);background:#fff;border-radius:14px;padding:22px 26px;box-shadow:0 18px 60px rgba(61,54,41,.3)}
+.vm-top{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.vm-title{font-weight:700;font-size:16px;flex:1}
+.vm-word{min-height:120px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700;letter-spacing:1px;background:var(--brand-soft);border-radius:10px;padding:18px;margin-bottom:16px;text-align:center}
+.vm-word .cd-big{font-family:var(--num);font-size:64px;color:var(--brand)}
+.vm-ctl{display:flex;gap:8px;flex-wrap:wrap}
 /* ── 반응형: 표 → 카드 ─────────────────── */
 @media(max-width:700px){
   table.board thead{display:none}
@@ -491,6 +510,7 @@ select.inp{font-weight:500}
     </span>
     <a href="#" data-page="pageHistory" onclick="goPage('pageHistory',event)"><span class="dot"></span>연습 기록</a>
     <a href="#" data-page="pageVocab" onclick="goPage('pageVocab',event)"><span class="dot"></span>단어장 관리</a>
+    <a href="#" data-page="pageWeak" onclick="goPage('pageWeak',event)"><span class="dot"></span>취약 글자 통계</a>
     <a href="#" data-page="pageAbbr" onclick="goPage('pageAbbr',event)"><span class="dot"></span>약어 공부</a>
     <a href="#" data-page="pageUser" onclick="goPage('pageUser',event)"><span class="dot"></span>사용자 정보</a>
     <a href="#" data-page="pageQna" onclick="goPage('pageQna',event)"><span class="dot"></span>Q&A</a>
@@ -742,91 +762,133 @@ select.inp{font-weight:500}
       </table>
       <div class="accwrong" id="sessDetail" style="margin-top:12px"></div>
     </div>
-    <!-- ═══ 5. 취약 글자 통계 ═══ -->
-
-    <!-- ═══ 6. 단어장 관리 ═══ -->
+    <!-- ═══ 5. 단어장 관리 (프레임 A: 탭 3분리형) ═══ -->
     <div class="page" id="pageVocab">
       <div class="board-head">
         <h1>단어장 관리</h1>
-        <div class="sub">틀린 단어·취약 글자가 모입니다 · 총 <b id="vCount">0</b>개</div>
+        <div class="sub">틀린 단어를 한 곳에 모아 다시 듣고, 다시 씁니다 · 총 <b id="vCount">0</b>개</div>
       </div>
-      <div class="filter-row">
-        <button class="chip on" data-vf="all" onclick="setVFilt('all',this)">전체</button>
-        <button class="chip" data-vf="auto" onclick="setVFilt('auto',this)">오답 수집</button>
-        <button class="chip" data-vf="manual" onclick="setVFilt('manual',this)">직접 추가</button>
+      <div class="vtabs">
+        <button class="vtab on" data-vtab="list" onclick="setVTab('list')">내 단어장 <span class="n" id="vTabN1">0</span></button>
+        <button class="vtab" data-vtab="test" onclick="setVTab('test')">낭독 테스트</button>
+        <button class="vtab" data-vtab="week" onclick="setVTab('week')">이번 주 오답 <span class="n ghost" id="vTabN3">0</span></button>
       </div>
-      <div class="settings" style="margin-top:0;margin-bottom:12px">
-        <div class="set-row compact">
-          <label class="sel-lbl" style="flex:1;min-width:220px">단어 추가
-            <input type="text" id="vocabInput" class="inp" placeholder="예: concretamente 혼동하는 단어 입력" onkeydown="if(event.key==='Enter')addVocab()">
-          </label>
-          <button class="btn primary" onclick="addVocab()">추가</button>
+
+      <!-- 탭 1: 내 단어장 -->
+      <div class="vpane" id="vpaneList">
+        <div class="vtoolbar">
+          <input type="text" id="vocabSearch" class="inp" style="flex:1;min-width:180px;max-width:320px" placeholder="단어 검색" oninput="renderVocab()" aria-label="단어 검색">
+          <button class="chip on" data-vf="all" onclick="setVFilt('all',this)">전체</button>
+          <button class="chip" data-vf="auto" onclick="setVFilt('auto',this)">오답 수집</button>
+          <button class="chip" data-vf="manual" onclick="setVFilt('manual',this)">직접 추가</button>
+          <span style="flex:1"></span>
+          <button class="btn" onclick="toggleVocabAdd()">＋ 직접 추가</button>
+        </div>
+        <div class="settings" id="vocabAddRow" style="display:none;margin-top:10px;margin-bottom:12px">
+          <div class="set-row compact">
+            <label class="sel-lbl" style="flex:1;min-width:220px">단어 추가
+              <input type="text" id="vocabInput" class="inp" placeholder="추가할 단어 입력" onkeydown="if(event.key==='Enter')addVocab()">
+            </label>
+            <button class="btn primary" onclick="addVocab()">추가</button>
+          </div>
+        </div>
+        <div class="vsort-note">오답 빈도순 · 2회 이상 틀린 단어만 자동으로 모입니다</div>
+        <div id="vocabBox"></div>
+      </div>
+
+      <!-- 탭 2: 낭독 테스트 -->
+      <div class="vpane" id="vpaneTest" style="display:none">
+        <div class="chart-card">
+          <h3>단어장 낭독 테스트</h3>
+          <div class="desc">단어가 가려진 상태로 소리납니다 · 소리를 듣고 그대로 받아쓰세요 · 테스트를 시작하면 집중할 수 있는 큰 화면에서 진행됩니다</div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn primary" onclick="startVocabTest()">▶ 테스트 시작</button>
+          </div>
         </div>
       </div>
-            <div class="chart-card" id="vocabTestCard" style="display:none;margin-top:12px">
-        <h3>단어장 낭독 테스트</h3>
-        <div class="desc">단어가 가려진 상태로 소리납니다. 소리를 듣고 그대로 받아쓰세요.</div>
-        <div class="btn-row" style="margin-bottom:10px">
+
+      <!-- 탭 3: 이번 주 오답 -->
+      <div class="vpane" id="vpaneWeek" style="display:none">
+        <div class="vsort-note">최근 7일 동안 틀린 단어 — 최근에 틀린 것부터</div>
+        <div id="vocabWeekBox"></div>
+      </div>
+    </div>
+
+    <!-- 낭독 테스트 큰 화면 모달 (집중 모드) -->
+    <div class="vmodal-bg" id="vocabModal" style="display:none" onclick="if(event.target===this)closeVocabTest()">
+      <div class="vmodal">
+        <div class="vm-top">
+          <span class="vm-title">단어장 낭독 테스트</span>
           <label class="sel-lbl">오답 필터
             <select id="vocabTestMin" onchange="void 0">
               <option value="0" selected>전체</option><option value="3">3회 이상 오답</option><option value="5">5회 이상 오답</option><option value="10">10회 이상 오답</option>
             </select>
           </label>
-          <button class="btn primary" onclick="startVocabTest()">▶ 테스트 시작</button>
-          <button class="btn" onclick="randomVocabSpeak()">▶ 랜덤 듣기</button>
+          <label class="sel-lbl">낭독 속도
+            <select id="vocabRate" onchange="void 0">
+              <option value="0.5">아주 느리게 (0.5)</option>
+              <option value="0.6" selected>느리게 (0.6)</option>
+              <option value="0.7">보통 (0.7)</option>
+              <option value="0.85">약간 빠르게 (0.85)</option>
+              <option value="1">빠르게 (1.0)</option>
+            </select>
+          </label>
+          <button class="icon-btn" onclick="closeVocabTest()" title="닫기" aria-label="닫기">✕</button>
         </div>
-        <div class="tts-quote" id="vocabQuote"></div>
-        <div class="tts-ctl">
+        <div class="vm-word" id="vocabQuote">—</div>
+        <div class="vm-ctl">
           <button class="btn primary" onclick="speakVocabWord(vocabTestWord)">▶ 다시 듣기</button>
-          <input type="text" id="vocabAnswer" class="inp" style="flex:1;min-width:200px" placeholder="받아쓴 단어" onkeydown="if(event.key==='Enter')vocabGrade()" aria-label="단어 받아쓰기">
+          <input type="text" id="vocabAnswer" class="inp" style="flex:1;min-width:200px;font-size:17px" placeholder="받아쓴 단어" onkeydown="if(event.key==='Enter')vocabGrade()" aria-label="단어 받아쓰기">
           <button class="btn" onclick="vocabGrade()">채점</button>
-          <button class="btn ghost" onclick="closeVocabTest()">닫기</button>
+          <button class="btn" onclick="startVocabTest()">새 단어</button>
         </div>
         <div id="vocabTestRes"></div>
       </div>
-      <div class="cmp-label" style="margin-top:12px">취약 글자 · 패턴 통계</div>
-      <div class="board-head">
-      <h1>취약 글자 통계</h1>
-      <div class="sub">오자·탈자가 몰린 글자를 찾아 집중 연습하세요</div>
     </div>
 
-    <div class="chart-2">
+    <!-- ═══ 6. 취약 글자 통계 (단어장 관리에서 전용 페이지로 분리) ═══ -->
+    <div class="page" id="pageWeak">
+      <div class="board-head">
+        <h1>취약 글자 통계</h1>
+        <div class="sub">오자·탈자가 몰린 글자를 찾아 집중 연습하세요</div>
+      </div>
+
+      <div class="chart-2">
+        <div class="chart-card">
+          <h3>취약 글자 TOP</h3>
+          <div class="desc">2회 이상 반복해서 틀린 원문 글자 빈도 — 한 번 틀린 글자는 취약에 담지 않습니다</div>
+          <div class="bars" id="weakChart"></div>
+        </div>
+      </div>
       <div class="chart-card">
-        <h3>취약 글자 TOP</h3>
-        <div class="desc">2회 이상 반복해서 틀린 원문 글자 빈도 — 한 번 틀린 글자는 취약에 담지 않습니다</div>
-        <div class="bars" id="weakChart"></div>
+        <h3>취약 글자 연관 단어</h3>
+        <div class="desc">취약 글자가 함께 쓰여 틀린 단어덩어리 — 틀린 횟수 기준으로 공부하세요</div>
+        <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap">
+          <button class="chip" onclick="weakChunkStudy(0)">전체 공부하기</button>
+          <button class="chip" onclick="weakChunkStudy(10)">10회 이상</button>
+          <button class="chip" onclick="weakChunkStudy(5)">5회 이상</button>
+          <button class="chip" onclick="weakChunkStudy(3)">3회 이상</button>
+        </div>
+        <div class="bars" id="weakChunkList"></div>
       </div>
-    </div>
-    <div class="chart-card">
-      <h3>취약 글자 연관 단어</h3>
-      <div class="desc">취약 글자가 함께 쓰여 틀린 단어덩어리 — 틀린 횟수 기준으로 공부하세요</div>
-      <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap">
-        <button class="chip" onclick="weakChunkStudy(0)">전체 공부하기</button>
-        <button class="chip" onclick="weakChunkStudy(10)">10회 이상</button>
-        <button class="chip" onclick="weakChunkStudy(5)">5회 이상</button>
-        <button class="chip" onclick="weakChunkStudy(3)">3회 이상</button>
+      <div class="chart-card">
+        <h3>반복 취약 패턴</h3>
+        <div class="desc">2회 이상 틀린 글자의 앞·뒤 문맥 — 비슷한 패턴이 반복되는지 확인하세요</div>
+        <div id="weakPat"></div>
       </div>
-      <div class="bars" id="weakChunkList"></div>
-    </div>
-    <div class="chart-card">
-      <h3>반복 취약 패턴</h3>
-      <div class="desc">2회 이상 틀린 글자의 앞·뒤 문맥 — 비슷한 패턴이 반복되는지 확인하세요</div>
-      <div id="weakPat"></div>
-    </div>
       <div class="chart-card">
         <h3>혼동 자모 TOP</h3>
         <div class="desc">원문 글자 → 잘못 친 글자(초성 기준) — 예: ㄱ→ㄴ은 &#39;ㄱ&#39; 자리를 &#39;ㄴ&#39;으로 잘못 입력한 경우</div>
         <div class="bars" id="confChart"></div>
       </div>
-    <div class="chart-card">
-      <h3>자주 틀린 단어</h3>
-      <div class="desc">한글·숫자를 합쳐 틀린 횟수순으로 · 단어 클릭 시 단어장에 추가</div>
-      <div class="btn-row" style="margin-bottom:8px">
-        <button class="btn primary" onclick="frequentWordStudy()">▶ 자주틀린단어 연습</button>
+      <div class="chart-card">
+        <h3>자주 틀린 단어</h3>
+        <div class="desc">한글·숫자를 합쳐 틀린 횟수순으로 · 단어 클릭 시 단어장에 추가</div>
+        <div class="btn-row" style="margin-bottom:8px">
+          <button class="btn primary" onclick="frequentWordStudy()">▶ 자주틀린단어 연습</button>
+        </div>
+        <div class="bars" id="wordChart"></div>
       </div>
-      <div class="bars" id="wordChart"></div>
-    </div>
-      <div id="vocabBox"></div>
     </div>
     <!-- ═══ 7. 약어 공부 ═══ -->
     <div class="page" id="pageAbbr">
@@ -840,6 +902,8 @@ select.inp{font-weight:500}
         <div class="btn-row">
           <button class="btn" onclick="document.getElementById('abbrFile').click()">약어 파일 불러오기</button>
           <input type="file" id="abbrFile" accept=".csv,.txt,.xlsx" style="display:none" onchange="uploadAbbrFile(this)">
+          <button class="btn" onclick="exportAbbrFile(false)">약어 파일 내려받기</button>
+          <button class="btn" onclick="exportAbbrFile(true)">거꾸로 내려받기 (원문→약어)</button>
           <button class="btn ghost" onclick="resetAbbrDefault()">기본 약어로 복원</button>
           <span class="type-hint" id="abbrFileInfo"></span>
         </div>
@@ -1413,7 +1477,7 @@ function startRun(){
   if(tyf){ try{ tyf.focus({preventScroll:true}); }catch(e){ tyf.focus(); } }
   if(revealed === 0){
     const box = document.getElementById("promptBox");
-    let n = 3;
+    let n = 2;
     box.innerHTML = `<div class="cd">${n}</div>`;
     cdTimer = setInterval(()=>{
       n--;
@@ -2632,7 +2696,8 @@ function goPage(id, ev){
   window.scrollTo(0,0);
   if(id==="pageHistory"){ renderHistory(); renderStats(); }
   if(id==="pageQna") renderQna();
-  if(id==="pageVocab"){ renderVocab(); renderStats(); }
+  if(id==="pageVocab"){ renderVocab(); }
+  if(id==="pageWeak"){ renderStats(); }
   if(id==="pageAbbr") renderAbbrPage();
   if(id==="pageUser") renderUser();
 }
@@ -2825,17 +2890,23 @@ function renderVocab(){
   if(!box) return;
   const all = getVocab().sort((a,b)=>((b.cnt||1)-(a.cnt||1)) || ((b.last||0)-(a.last||0)));   /* 오답 빈도순 */
   const cnt = document.getElementById("vCount"); if(cnt) cnt.textContent = all.length;
-  /* 수집된 내역은 모두 노출 — 단어장 관리에서 숨김 없이 그대로 확인 (요청 5) */
+  const n1=document.getElementById("vTabN1"); if(n1) n1.textContent=all.length;
+  const n3=document.getElementById("vTabN3"); if(n3) n3.textContent=all.filter(v=>v.last&&(Date.now()-v.last)<7*864e5).length;
+  const q=((document.getElementById("vocabSearch")||{}).value||"").trim();
   vListNow = all.filter(v=> (vFilter==="all" ? true : (vFilter==="auto" ? v.auto : v.manual)));
+  if(q) vListNow = vListNow.filter(v=>v.w.includes(q));
+  const maxC=Math.max(1,...all.map(v=>v.cnt||1));
   if(!vListNow.length){
-    box.innerHTML = `<div class="empty"><b>${all.length ? "조건에 맞는 단어가 없습니다" : "아직 모은 단어가 없습니다"}</b>연습 후 채점하면 틀린 단어가 자동으로 모입니다.<br>위 입력창으로 직접 추가할 수도 있습니다.</div>`;
+    box.innerHTML = `<div class="empty"><b>${all.length ? "조건에 맞는 단어가 없습니다" : "아직 모은 단어가 없습니다"}</b>연습 후 채점하면 틀린 단어가 자동으로 모입니다.<br>오른쪽 위 ＋ 직접 추가 버튼으로 등록할 수도 있습니다.</div>`;
     return;
   }
   const row=(v,i)=>`
     <div class="vitem">
       <span class="w">${esc(v.w)}</span>
       <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가" : "오답 수집")}</span>
-      <span class="m">${v.cnt||1}회 · ${relDate(v.last)}${(v.cnt||1)>=3?vocabPatTxt(v.w):""}</span>
+      <span class="vbar" title="오답 빈도"><i style="width:${Math.round((v.cnt||1)/maxC*100)}%"></i></span>
+      <span class="m">${v.cnt||1}회 · ${relDate(v.last)}</span>
+      <span class="ctx">${(v.cnt||1)>=3?vocabPatTxt(v.w):""}</span>
       <span class="acts">
         <button class="chip mini" onclick="speakVocab(${i})" title="소리로 듣기">▶</button>
         <button class="icon-btn" onclick="delVocabIdx(${i})" title="삭제" aria-label="삭제">✕</button>
@@ -2847,52 +2918,104 @@ function renderVocab(){
     + (num.length? `<div class="cmp-label" style="margin-top:10px">숫자 ${num.length}개</div><div class="vlist">`+num.map(([v,i])=>row(v,i)).join("")+`</div>` : "")
     + (!ko.length&&!num.length? `<div class="empty">조건에 맞는 항목이 없습니다</div>` : "");
 }
+/* 이번 주 오답 탭 — 최근 7일 동안 틀린 단어 (최근에 틀린 것부터) */
+function renderVocabWeek(){
+  const box=document.getElementById("vocabWeekBox"); if(!box) return;
+  const week=getVocab().filter(v=>v.last&&(Date.now()-v.last)<7*864e5).sort((a,b)=>(b.last||0)-(a.last||0));
+  const n3=document.getElementById("vTabN3"); if(n3) n3.textContent=week.length;
+  vListNow=week;
+  if(!week.length){
+    box.innerHTML='<div class="empty"><b>이번 주에 틀린 단어가 없습니다</b>연습 후 채점하면 최근 오답이 여기에 모입니다.</div>';
+    return;
+  }
+  const row=(v,i)=>`
+    <div class="vitem">
+      <span class="w">${esc(v.w)}</span>
+      <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가" : "오답 수집")}</span>
+      <span class="m">${v.cnt||1}회 · ${relDate(v.last)}</span>
+      <span class="acts">
+        <button class="chip mini" onclick="speakVocab(${i})" title="소리로 듣기">▶</button>
+        <button class="icon-btn" onclick="delVocabIdx(${i})" title="삭제" aria-label="삭제">✕</button>
+      </span>
+    </div>`;
+  const ko=week.map((v,i)=>[v,i]).filter(([v])=>kindOf(v.w)==="ko");
+  const num=week.map((v,i)=>[v,i]).filter(([v])=>kindOf(v.w)==="num");
+  box.innerHTML=(ko.length? `<div class="cmp-label">한글 단어 ${ko.length}개</div><div class="vlist">`+ko.map(([v,i])=>row(v,i)).join("")+`</div>` : "")
+    + (num.length? `<div class="cmp-label" style="margin-top:10px">숫자 ${num.length}개</div><div class="vlist">`+num.map(([v,i])=>row(v,i)).join("")+`</div>` : "")
+    + (!ko.length&&!num.length? `<div class="empty">조건에 맞는 항목이 없습니다</div>` : "");
+}
+/* 단어장 관리 탭 전환 */
+function setVTab(t){
+  ["list","test","week"].forEach(k=>{
+    const p=document.getElementById("vpane"+k.charAt(0).toUpperCase()+k.slice(1));
+    if(p) p.style.display=(k===t)?"":"none";
+    const b=document.querySelector(`.vtab[data-vtab="${k}"]`);
+    if(b) b.classList.toggle("on", k===t);
+  });
+  if(t==="week") renderVocabWeek();
+  if(t==="list") renderVocab();
+}
+/* 직접 추가 입력 행 토글 */
+function toggleVocabAdd(){
+  const r=document.getElementById("vocabAddRow"); if(!r) return;
+  const open=r.style.display==="none";
+  r.style.display=open?"":"none";
+  if(open){ const i=document.getElementById("vocabInput"); if(i) i.focus(); }
+}
 function speakVocab(i){
   const v = vListNow[i]; if(!v) return;
   speakVocabWord(v.w, 1);
 }
-/* 단어장 낭독 테스트 */
+/* 단어장 낭독 테스트 — 테스트 시작 시 큰 화면 집중 모달로 진행 */
 let vocabTestWord="";
 function vocabTestPool(){
   const min = +((document.getElementById("vocabTestMin")||{}).value || 0);
   return getVocab().filter(v=>(v.cnt||1)>=min);
 }
+function vocabRateVal(){
+  const s=document.getElementById("vocabRate");
+  const r=s?+s.value:0;
+  return (r>0&&r<=2)?r:0.6;
+}
 function startVocabTest(){
   const pool = vocabTestPool();
   if(!pool.length){ showToast("조건에 맞는 단어가 아직 없습니다"); return; }
-  const card = document.getElementById("vocabTestCard");
-  if(card) card.style.display="block";
-  vocabTestWord = pool[Math.floor(Math.random()*pool.length)].w;
-  const q = document.getElementById("vocabQuote");
-  if(q) q.innerHTML = `<span class="mask">${esc(vocabTestWord)}</span><div class="type-hint" style="margin-top:6px">잠시 후 낭독됩니다…</div>`;
-  const r = document.getElementById("vocabTestRes"); if(r) r.innerHTML="";
-  const inp = document.getElementById("vocabAnswer"); if(inp) inp.value="";
-  speakVocabWord(vocabTestWord, 2);
-  if(card) card.scrollIntoView({behavior:"smooth", block:"nearest"});
-}
-function randomVocabSpeak(){
-  const pool = vocabTestPool();
-  if(!pool.length){ showToast("조건에 맞는 단어가 아직 없습니다"); return; }
-  let w = vocabTestWord;
-  if(pool.length>1){ let g=0; while(w===vocabTestWord && g<10){ w=pool[Math.floor(Math.random()*pool.length)].w; g++; } }
-  vocabTestWord = w;
-  const card=document.getElementById("vocabTestCard");
-  if(card) card.style.display="block";
-  const q=document.getElementById("vocabQuote");
-  if(q) q.innerHTML=`<span class="mask">${esc(w)}</span><div class="type-hint" style="margin-top:6px">랜덤 낭독 중…</div>`;
+  const m=document.getElementById("vocabModal"); if(m) m.style.display="flex";
   const r=document.getElementById("vocabTestRes"); if(r) r.innerHTML="";
-  const inp=document.getElementById("vocabAnswer"); if(inp) inp.value="";
-  speakVocabWord(w, 2);
+  const inp=document.getElementById("vocabAnswer"); if(inp){ inp.value=""; try{ inp.focus({preventScroll:true}); }catch(e){ inp.focus(); } }
+  const q=document.getElementById("vocabQuote");
+  runCountdown(q, ()=>{ pickVocabWord(); speakVocabWord(vocabTestWord, 2); });
 }
-/* 귀에 잘 들리도록: 느린 속도(0.55)로 낭독하고, 짧은 단어는 두 번 들려준다 — onend로 이어 붙여 소리가 끊기지 않게 */
+function pickVocabWord(){
+  const pool=vocabTestPool(); if(!pool.length) return;
+  let w=pool[Math.floor(Math.random()*pool.length)].w;
+  if(pool.length>1 && vocabTestWord){ let g=0; while(w===vocabTestWord&&g<10){ w=pool[Math.floor(Math.random()*pool.length)].w; g++; } }
+  vocabTestWord=w;
+  const q=document.getElementById("vocabQuote");
+  if(q) q.innerHTML=`<span class="mask">${esc(w)}</span>`;
+}
+/* 모든 테스트 시작 전 카운트다운 2, 1 */
+function runCountdown(el, cb){
+  if(!el){ cb(); return; }
+  let n=2;
+  el.innerHTML=`<span class="cd-big">${n}</span>`;
+  const t=setInterval(()=>{
+    n--;
+    if(n>0){ el.innerHTML=`<span class="cd-big">${n}</span>`; }
+    else { clearInterval(t); cb(); }
+  }, 800);
+}
+/* 귀에 잘 들리도록 낭독 — 속도는 사용자가 선택한 값(기본 0.6)을 따르고, 짧은 단어는 두 번 들려준다 — onend로 이어 붙여 소리가 끊기지 않게 */
 function speakVocabWord(w, times){
   try{
     if(!("speechSynthesis" in window)){ showToast("이 브라우저는 음성 재생을 지원하지 않습니다"); return; }
+    if(!w) return;
     speechSynthesis.cancel();
     const n=Math.max(1, times||1);
+    const rate=vocabRateVal();
     const say=(left)=>{
       const u=new SpeechSynthesisUtterance(w);
-      u.lang="ko-KR"; u.rate=0.55; u.pitch=1;
+      u.lang="ko-KR"; u.rate=rate; u.pitch=1;
       u.onend=()=>{ if(left>1) setTimeout(()=>say(left-1), 700); };
       u.onerror=()=>{ if(left>1) setTimeout(()=>say(left-1), 700); };
       speechSynthesis.speak(u);
@@ -2901,8 +3024,8 @@ function speakVocabWord(w, times){
   }catch(e){ showToast("음성 재생 중 문제가 발생했습니다"); }
 }
 function closeVocabTest(){
-  const card = document.getElementById("vocabTestCard");
-  if(card) card.style.display="none";
+  const m=document.getElementById("vocabModal");
+  if(m) m.style.display="none";
   try{ speechSynthesis.cancel(); }catch(e){}
 }
 function vocabGrade(){
@@ -3350,7 +3473,8 @@ function abbrQuizStart(){
   if(n>0) pool=pool.slice(0,n);
   abbrQ={pool:pool,i:0,ok:0,cur:null};
   document.getElementById("abbrQuizArea").style.display="flex";
-  abbrQuizNext();
+  document.getElementById("abbrQuizMsg").textContent="";
+  runCountdown(document.getElementById("abbrQuizPrompt"), abbrQuizNext);   /* 퀴즈 시작 전 카운트다운 2, 1 */
 }
 function abbrQuizNext(){
   if(abbrQ.i>=abbrQ.pool.length){
@@ -3368,7 +3492,8 @@ function abbrQuizCheck(){
   if(!abbrQ.cur) return;
   const v=document.getElementById("abbrQuizInput").value.trim();
   if(!v) return;
-  const ok=v===abbrQ.cur[0];
+  const normAbbr=v=>String(v).trim().replace(/\*/g," ").replace(/\s+/g," ");
+  const ok=normAbbr(v)===normAbbr(abbrQ.cur[0]);   /* 약어 파일의 *은 띄어쓰기 — * 자리에 띄어쓰기를 입력해도 정답 */
   if(ok) abbrQ.ok++;
   document.getElementById("abbrQuizMsg").innerHTML = ok
     ? '<span style="color:var(--ok)">정답 — '+esc(abbrQ.cur[0])+'</span>'
@@ -3398,6 +3523,21 @@ function renderAbbrList(){
   body.innerHTML = (show.length ? show.map(p=>'<tr><td class="no" style="font-family:var(--mono)">'+esc(p[0])+'</td><td class="title" style="text-align:left;padding-left:14px">'+esc(p[1])+'</td></tr>').join("") : "")
     + (a.length>100 ? '<tr><td colspan="2" style="text-align:center;color:var(--ink-soft);padding:14px 8px">전체 '+a.length+'쌍 — 검색으로 좁혀보세요</td></tr>' : "")
     + (!show.length ? '<tr><td colspan="2" style="text-align:center;color:var(--ink-soft);padding:24px 8px">'+(q?"검색 결과가 없습니다":"약어가 없습니다")+'</td></tr>' : "");
+}
+/* 약어 파일 내려받기 — rev:true면 원문→약어 순서(거꾸로)로 저장. 탭 구분 TXT(XLSX·CSV로도 열림) */
+function exportAbbrFile(rev){
+  const a=getAbbr();
+  if(!a.length){ showToast("약어 데이터가 없습니다"); return; }
+  const rows=a.map(p=>rev?[p[1],p[0]]:[p[0],p[1]]);
+  const txt="\ufeff"+rows.map(r=>r.join("\t")).join("\r\n");
+  const blob=new Blob([txt],{type:"text/tab-separated-values;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const el=document.createElement("a");
+  el.href=url;
+  el.download=(rev?"소리자바약어_거꾸로":"소리자바약어")+"_"+fmtDate(new Date())+".txt";
+  document.body.appendChild(el); el.click(); document.body.removeChild(el);
+  setTimeout(()=>URL.revokeObjectURL(url),500);
+  showToast(rev?"원문 → 약어 순서로 내려받았습니다":"약어 → 원문 순서로 내려받았습니다");
 }
 /* 날짜별 연습 시간 (연습 기록 페이지) */
 function renderDayStats(){
@@ -3543,6 +3683,7 @@ document.addEventListener("keydown", ev=>{
   resetAll(); updateFootStat();
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
