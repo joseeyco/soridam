@@ -418,6 +418,55 @@ select.inp{font-weight:500}
 .icon-btn{border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);width:28px;height:28px;border-radius:5px;font-size:13px;line-height:1;padding:0}
 .icon-btn:hover{border-color:var(--rose);color:var(--rose)}
 .chip.mini{padding:4px 10px;font-size:11.5px}
+/* ── 연습 기록 캘린더 ── */
+.cal-nav{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.cal-nav .btn{padding:6px 14px}
+.cal-ym{font-size:17px;font-weight:700;min-width:120px;text-align:center}
+.cal-sub{font-size:12.5px;color:var(--ink-soft);margin-left:8px}
+.cal-sub b{color:var(--ink)}
+.cal-legend{display:flex;gap:14px;align-items:center;font-size:12px;color:var(--ink-soft);margin-bottom:10px;flex-wrap:wrap}
+.cal-legend .sw{width:13px;height:13px;border-radius:4px;display:inline-block;vertical-align:-2px;margin-right:5px}
+.cal-hint{margin-left:auto}
+.sw.a95s{background:#e6efe2}.sw.a90s{background:#eef0e0}.sw.a85s{background:#f4f0dc}.sw.a80s{background:#f6ecda}.sw.a70s{background:#f5e6da}.sw.a00s{background:#f3e0dc}
+.cal{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.cal-head{display:grid;grid-template-columns:repeat(7,1fr);background:var(--brand-soft);border-bottom:1px solid var(--line)}
+.cal-head div{padding:8px 0;text-align:center;font-size:12px;font-weight:700;color:var(--ink-soft)}
+.cal-head div.sun{color:var(--rose)}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr)}
+.cell{min-height:88px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px 8px;cursor:pointer;position:relative}
+.cell:nth-child(7n){border-right:none}
+.cell:hover{filter:brightness(.97)}
+.cell.dim{background:#faf9f5}
+.cell .d{font-size:12.5px;font-weight:700;color:var(--ink-soft);font-family:var(--num)}
+.cell.sun .d,.cell.none.sun{color:var(--rose)}
+.cell .min{font-size:11px;color:var(--ink-soft);margin-top:2px}
+.cell .acc{margin-top:4px;font-size:15px;font-weight:700;font-family:var(--num)}
+.cell .cnt{position:absolute;top:7px;right:8px;font-size:10.5px;color:var(--ink-soft)}
+.cell.today{outline:2px solid var(--brand);outline-offset:-2px;border-radius:4px}
+.cell.today .d{color:var(--ink)}
+.cell.sel{box-shadow:inset 0 0 0 2px var(--brand)}
+.cell.a95{background:#e6efe2}.cell.a95 .acc{color:#4c6b50}
+.cell.a90{background:#eef0e0}.cell.a90 .acc{color:#5f6e3e}
+.cell.a85{background:#f4f0dc}.cell.a85 .acc{color:#7d7434}
+.cell.a80{background:#f6ecda}.cell.a80 .acc{color:#8a6d3b}
+.cell.a70{background:#f5e6da}.cell.a70 .acc{color:#96603c}
+.cell.a00{background:#f3e0dc}.cell.a00 .acc{color:#a05a4e}
+.cal-below{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap}
+.cal-panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.cal-panel h3{font-size:14px;font-weight:700;margin-bottom:6px}
+.cal-detail{flex:1.4;min-width:280px}
+.cal-week{flex:1;min-width:240px}
+.cal-sess{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer}
+.cal-sess:last-child{border-bottom:none}
+.cal-sess .t{font-family:var(--num);color:var(--ink-soft);min-width:40px;font-size:12px}
+.cal-sess .ti{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-sess .md{font-size:10.5px;border:1px solid var(--line-strong);border-radius:10px;padding:1px 8px;color:var(--ink-soft)}
+.cal-sess .ac{font-weight:700;font-family:var(--num)}
+.cal-wk{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:12.5px}
+.cal-wk .lbl{width:24px;color:var(--ink-soft);font-weight:700}
+.cal-wk .track{flex:1;height:7px;background:var(--brand-soft);border-radius:4px;position:relative;overflow:hidden}
+.cal-wk .track i{position:absolute;left:0;top:0;bottom:0;background:var(--brand);border-radius:4px}
+.cal-wk .v{width:88px;text-align:right;font-family:var(--num);color:var(--ink-soft);font-weight:700}
 /* ── 단어장 관리 탭 + 낭독 테스트 집중 모달 (프레임 A) ── */
 .vtabs{display:flex;gap:4px;margin-top:14px;border-bottom:1px solid var(--line)}
 .vtab{border:0;background:none;padding:11px 20px;font-size:14px;font-weight:500;color:var(--ink-soft);cursor:pointer;border-radius:8px 8px 0 0}
@@ -721,18 +770,38 @@ select.inp{font-weight:500}
       </div>
       <div class="kpi-row" id="hKpi"></div>
       <div class="chart-card" style="margin-bottom:12px">
-        <h3>날짜별 연습 시간</h3>
-        <div class="desc">최근 14일 · 채점 기준 누적 연습 시간</div>
-        <div class="bars" id="dayChart"></div>
-      </div>
-      <div class="chart-card">
-        <h3>정확도 추이</h3>
-        <div class="desc">최근 12회 채점 결과</div>
-        <div class="bars" id="trendChart"></div>
+        <div class="cal-nav">
+          <button class="btn" onclick="calMove(-1)" aria-label="이전 달">‹</button>
+          <span class="cal-ym" id="calYm"></span>
+          <button class="btn" onclick="calMove(1)" aria-label="다음 달">›</button>
+          <span class="cal-sub" id="calSub"></span>
+        </div>
+        <div class="cal-legend">
+          <span><i class="sw a95s"></i>95% 이상</span>
+          <span><i class="sw a90s"></i>90~94%</span>
+          <span><i class="sw a85s"></i>85~89%</span>
+          <span><i class="sw a80s"></i>80~84%</span>
+          <span><i class="sw a70s"></i>70~79%</span>
+          <span><i class="sw a00s"></i>70% 미만</span>
+          <span class="cal-hint">날짜를 누르면 그날 기록이 열립니다</span>
+        </div>
+        <div class="cal">
+          <div class="cal-head"><div class="sun">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+          <div class="cal-grid" id="calGrid"></div>
+        </div>
+        <div class="cal-below">
+          <div class="cal-panel cal-detail">
+            <h3 id="calDayTitle">기록 상세</h3>
+            <div id="calDayList"></div>
+          </div>
+          <div class="cal-panel cal-week">
+            <h3>주간 요약</h3>
+            <div id="calWeek"></div>
+          </div>
+        </div>
       </div>
       <div class="chart-card" style="margin-bottom:12px">
         <h3>전체 연습하기</h3>
-        <div class="desc">지금까지 연습에서 틀린 문장만 모아 다시 연습합니다</div>
         <div class="btn-row">
           <select id="aggFilter" class="inp" style="width:auto" onchange="renderAggPreview()">
             <option value="0">오답 전체 문장</option>
@@ -766,7 +835,7 @@ select.inp{font-weight:500}
     <div class="page" id="pageVocab">
       <div class="board-head">
         <h1>단어장 관리</h1>
-        <div class="sub">틀린 단어를 한 곳에 모아 다시 듣고, 다시 씁니다 · 총 <b id="vCount">0</b>개</div>
+        <div class="sub">총 <b id="vCount">0</b>개</div>
       </div>
       <div class="vtabs">
         <button class="vtab on" data-vtab="list" onclick="setVTab('list')">내 단어장 <span class="n" id="vTabN1">0</span></button>
@@ -778,9 +847,11 @@ select.inp{font-weight:500}
       <div class="vpane" id="vpaneList">
         <div class="vtoolbar">
           <input type="text" id="vocabSearch" class="inp" style="flex:1;min-width:180px;max-width:320px" placeholder="단어 검색" oninput="renderVocab()" aria-label="단어 검색">
-          <button class="chip on" data-vf="all" onclick="setVFilt('all',this)">전체</button>
-          <button class="chip" data-vf="auto" onclick="setVFilt('auto',this)">오답 수집</button>
-          <button class="chip" data-vf="manual" onclick="setVFilt('manual',this)">직접 추가</button>
+          <select class="inp" style="width:auto" onchange="setVFilt(this.value)" aria-label="단어 필터">
+            <option value="all" selected>전체</option>
+            <option value="auto">수집된 오답</option>
+            <option value="manual">직접 추가한 오답</option>
+          </select>
           <span style="flex:1"></span>
           <button class="btn" onclick="toggleVocabAdd()">＋ 직접 추가</button>
         </div>
@@ -792,7 +863,6 @@ select.inp{font-weight:500}
             <button class="btn primary" onclick="addVocab()">추가</button>
           </div>
         </div>
-        <div class="vsort-note">오답 빈도순 · 2회 이상 틀린 단어만 자동으로 모입니다</div>
         <div id="vocabBox"></div>
       </div>
 
@@ -800,7 +870,6 @@ select.inp{font-weight:500}
       <div class="vpane" id="vpaneTest" style="display:none">
         <div class="chart-card">
           <h3>단어장 낭독 테스트</h3>
-          <div class="desc">단어가 가려진 상태로 소리납니다 · 소리를 듣고 그대로 받아쓰세요 · 테스트를 시작하면 집중할 수 있는 큰 화면에서 진행됩니다</div>
           <div class="btn-row" style="margin-top:10px">
             <button class="btn primary" onclick="startVocabTest()">▶ 테스트 시작</button>
           </div>
@@ -809,7 +878,6 @@ select.inp{font-weight:500}
 
       <!-- 탭 3: 이번 주 오답 -->
       <div class="vpane" id="vpaneWeek" style="display:none">
-        <div class="vsort-note">최근 7일 동안 틀린 단어 — 최근에 틀린 것부터</div>
         <div id="vocabWeekBox"></div>
       </div>
     </div>
@@ -856,13 +924,11 @@ select.inp{font-weight:500}
       <div class="chart-2">
         <div class="chart-card">
           <h3>취약 글자 TOP</h3>
-          <div class="desc">2회 이상 반복해서 틀린 원문 글자 빈도 — 한 번 틀린 글자는 취약에 담지 않습니다</div>
           <div class="bars" id="weakChart"></div>
         </div>
       </div>
       <div class="chart-card">
         <h3>취약 글자 연관 단어</h3>
-        <div class="desc">취약 글자가 함께 쓰여 틀린 단어덩어리 — 틀린 횟수 기준으로 공부하세요</div>
         <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap">
           <button class="chip" onclick="weakChunkStudy(0)">전체 공부하기</button>
           <button class="chip" onclick="weakChunkStudy(10)">10회 이상</button>
@@ -873,17 +939,14 @@ select.inp{font-weight:500}
       </div>
       <div class="chart-card">
         <h3>반복 취약 패턴</h3>
-        <div class="desc">2회 이상 틀린 글자의 앞·뒤 문맥 — 비슷한 패턴이 반복되는지 확인하세요</div>
         <div id="weakPat"></div>
       </div>
       <div class="chart-card">
         <h3>혼동 자모 TOP</h3>
-        <div class="desc">원문 글자 → 잘못 친 글자(초성 기준) — 예: ㄱ→ㄴ은 &#39;ㄱ&#39; 자리를 &#39;ㄴ&#39;으로 잘못 입력한 경우</div>
         <div class="bars" id="confChart"></div>
       </div>
       <div class="chart-card">
         <h3>자주 틀린 단어</h3>
-        <div class="desc">한글·숫자를 합쳐 틀린 횟수순으로 · 단어 클릭 시 단어장에 추가</div>
         <div class="btn-row" style="margin-bottom:8px">
           <button class="btn primary" onclick="frequentWordStudy()">▶ 자주틀린단어 연습</button>
         </div>
@@ -898,7 +961,6 @@ select.inp{font-weight:500}
       </div>
       <div class="chart-card">
         <h3>약어 파일 관리</h3>
-        <div class="desc">기본 약어(소리자바약어.xlsx 공유본)가 심어져 있고, 자신이 가진 약어 파일로 교체하면 이후부터 그 파일이 기본값으로 사용됩니다 · CSV·TXT(탭/쉼표 구분)·XLSX 지원</div>
         <div class="btn-row">
           <button class="btn" onclick="document.getElementById('abbrFile').click()">약어 파일 불러오기</button>
           <input type="file" id="abbrFile" accept=".csv,.txt,.xlsx" style="display:none" onchange="uploadAbbrFile(this)">
@@ -910,7 +972,6 @@ select.inp{font-weight:500}
       </div>
       <div class="chart-card">
         <h3>약어 퀴즈</h3>
-        <div class="desc">원문(중심언어)을 보고 약어를 입력하세요</div>
         <div class="btn-row">
           <label class="sel-lbl">출제 범위
             <select id="abbrQuizRange" class="inp" style="width:auto">
@@ -932,7 +993,6 @@ select.inp{font-weight:500}
       </div>
       <div class="chart-card">
         <h3>약어 목록</h3>
-        <div class="desc">약어 또는 원문으로 검색해 외우세요</div>
         <div class="btn-row" style="margin-bottom:10px">
           <input type="text" id="abbrSearch" class="inp" style="flex:1;min-width:200px" placeholder="검색 (약어 또는 원문)" oninput="renderAbbrList()">
         </div>
@@ -951,7 +1011,6 @@ select.inp{font-weight:500}
       <div class="kpi-row" id="uKpi"></div>
       <div class="chart-card">
         <h3>기본 정보</h3>
-        <div class="desc">입력한 값은 즉시 저장됩니다</div>
         <div class="form-grid">
           <div class="form-row"><label for="pName">닉네임</label><input type="text" id="pName" class="inp" maxlength="20" oninput="saveProfileField('name',this.value)"></div>
           <div class="form-row"><label for="pLv">현재 실력</label><select id="pLv" class="inp" onchange="saveProfileField('lv',+this.value)"><option value="1">초급 (100~190자/분)</option><option value="2">초중급 (170~230자/분)</option><option value="3">중급 (200~290자/분)</option><option value="4">중고급 (270~330자/분)</option><option value="5">고급 (300~390자/분)</option></select></div>
@@ -961,7 +1020,6 @@ select.inp{font-weight:500}
       </div>
       <div class="chart-card">
         <h3>데이터 관리</h3>
-        <div class="desc">연습 기록·취약 통계·단어장을 JSON으로 백업하거나 복원할 수 있습니다</div>
         <div class="btn-row">
           <button class="btn" onclick="exportBackup()">백업 파일 내려받기</button>
           <button class="btn" onclick="document.getElementById('restoreFile').click()">백업 복원</button>
@@ -978,7 +1036,6 @@ select.inp{font-weight:500}
       </div>
       <div class="chart-card">
         <h3>문의하기</h3>
-        <div class="desc">보내주신 문의는 관리자 메일로 전달됩니다</div>
         <div class="form-grid">
           <div class="form-row"><label for="qName">이름 (별명 가능)</label><input type="text" id="qName" class="inp" maxlength="20"></div>
           <div class="form-row"><label for="qMail">답변받을 이메일</label><input type="email" id="qMail" class="inp" placeholder="예: user@example.com"></div>
@@ -2847,10 +2904,8 @@ function addVocabWord(w, cnt, auto){
   setVocab(list);
 }
 let vFilter="all", vListNow=[];
-function setVFilt(f, el){
+function setVFilt(f){
   vFilter=f;
-  document.querySelectorAll("[data-vf]").forEach(b=>b.classList.remove("on"));
-  if(el) el.classList.add("on");
   renderVocab();
 }
 function addVocab(){
@@ -2903,7 +2958,7 @@ function renderVocab(){
   const row=(v,i)=>`
     <div class="vitem">
       <span class="w">${esc(v.w)}</span>
-      <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가" : "오답 수집")}</span>
+      <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가한 오답" : "수집된 오답")}</span>
       <span class="vbar" title="오답 빈도"><i style="width:${Math.round((v.cnt||1)/maxC*100)}%"></i></span>
       <span class="m">${v.cnt||1}회 · ${relDate(v.last)}</span>
       <span class="ctx">${(v.cnt||1)>=3?vocabPatTxt(v.w):""}</span>
@@ -2931,7 +2986,7 @@ function renderVocabWeek(){
   const row=(v,i)=>`
     <div class="vitem">
       <span class="w">${esc(v.w)}</span>
-      <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가" : "오답 수집")}</span>
+      <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가한 오답" : "수집된 오답")}</span>
       <span class="m">${v.cnt||1}회 · ${relDate(v.last)}</span>
       <span class="acts">
         <button class="chip mini" onclick="speakVocab(${i})" title="소리로 듣기">▶</button>
@@ -3039,6 +3094,89 @@ function vocabGrade(){
   r.innerHTML = `<div class="tts-res"><div class="box ${ok?"":"rose"}"><div class="k">정답</div><div class="v" style="font-family:var(--mono);font-size:16px">${esc(vocabTestWord)}</div></div>
     <div class="box ${ok?"":"rose"}"><div class="k">결과</div><div class="v">${ok?"정확":"오류"}</div></div></div>`;
 }
+/* ── 연습 기록 캘린더 ─────────────────── */
+let calY=0, calM=0, calInit=false, calSel=null;
+function calAccClass(a){ return a>=95?"a95":a>=90?"a90":a>=85?"a85":a>=80?"a80":a>=70?"a70":"a00"; }
+function calPad(n){ return String(n).padStart(2,"0"); }
+function calKey(y,m,d){ return y+"-"+calPad(m+1)+"-"+calPad(d); }
+function calMinStr(sec){ return sec>=3600 ? Math.floor(sec/3600)+"시간 "+Math.round(sec%3600/60)+"분" : Math.round(sec/60)+"분"; }
+function calMove(dir){ calM+=dir; if(calM<0){calM=11;calY--;} if(calM>11){calM=0;calY++;} calSel=null; renderCal(); }
+function renderCal(){
+  const grid=document.getElementById("calGrid"); if(!grid) return;
+  if(!calInit){ const n=new Date(); calY=n.getFullYear(); calM=n.getMonth(); calInit=true; }
+  const ym=document.getElementById("calYm"); if(ym) ym.textContent=calY+"년 "+(calM+1)+"월";
+  const all=getSessions();
+  const byDay={};
+  all.forEach(s=>{ const d=new Date(s.ts); const k=calKey(d.getFullYear(),d.getMonth(),d.getDate()); (byDay[k]=byDay[k]||[]).push(s); });
+  let mDays=0, mSec=0;
+  Object.keys(byDay).forEach(k=>{ if(k.startsWith(calY+"-"+calPad(calM+1))){ mDays++; mSec+=byDay[k].reduce((a,s)=>a+(s.sec||0),0); } });
+  const sub=document.getElementById("calSub");
+  if(sub) sub.innerHTML = mDays ? `이번 달 <b>${mDays}일</b> 연습 · <b>${calMinStr(mSec)}</b>` : "이번 달 기록이 없습니다";
+  const today=new Date(), todayK=calKey(today.getFullYear(),today.getMonth(),today.getDate());
+  const start=new Date(calY,calM,1).getDay();
+  const dim=new Date(calY,calM+1,0).getDate();
+  const prevDim=new Date(calY,calM,0).getDate();
+  let html="";
+  for(let i=0;i<start;i++) html+=`<div class="cell dim none"><span class="d">${prevDim-start+i+1}</span></div>`;
+  for(let d=1;d<=dim;d++){
+    const k=calKey(calY,calM,d), ss=byDay[k]||[], sun=(start+d-1)%7===0;
+    if(!ss.length){
+      html+=`<div class="cell none${k===todayK?" today":""}" onclick="calPick('${k}')"><span class="d">${d}</span></div>`;
+    }else{
+      const sec=ss.reduce((a,s)=>a+(s.sec||0),0);
+      const avg=ss.reduce((a,s)=>a+(s.acc||0),0)/ss.length;
+      html+=`<div class="cell ${calAccClass(avg)}${k===todayK?" today":""}${calSel===k?" sel":""}" onclick="calPick('${k}')"><span class="d">${d}</span><span class="cnt">${ss.length}회</span><div class="min">${calMinStr(sec)}</div><div class="acc">${pct1(avg)}%</div></div>`;
+    }
+  }
+  const rem=(7-(start+dim)%7)%7;
+  for(let i=1;i<=rem;i++) html+=`<div class="cell dim none"><span class="d">${i}</span></div>`;
+  grid.innerHTML=html;
+  renderCalWeek();
+  if(calSel) calPick(calSel,true);
+  else calPick(todayK,true);
+}
+function calPick(k, keep){
+  calSel=keep?calSel:k;
+  document.querySelectorAll("#calGrid .cell.sel").forEach(c=>c.classList.remove("sel"));
+  const cells=document.querySelectorAll("#calGrid .cell");
+  cells.forEach(c=>{ if(c.querySelector && c.querySelector(".d") && c.getAttribute("onclick") && c.getAttribute("onclick").includes("'"+k+"'")) c.classList.add("sel"); });
+  const box=document.getElementById("calDayList"); if(!box) return;
+  const ss=(getSessions().filter(s=>{ const d=new Date(s.ts); return calKey(d.getFullYear(),d.getMonth(),d.getDate())===k; })).sort((a,b)=>a.ts-b.ts);
+  const [y,m,d]=k.split("-").map(Number);
+  const wd=["일","월","화","수","목","금","토"][new Date(y,m-1,d).getDay()];
+  const tit=document.getElementById("calDayTitle");
+  if(tit) tit.textContent=`${m}월 ${d}일 (${wd}) 기록 상세`;
+  if(!ss.length){ box.innerHTML=`<div class="type-hint" style="padding:14px 4px">그날의 기록이 없습니다</div>`; return; }
+  box.innerHTML=ss.map(s=>{
+    const dt=new Date(s.ts), acc=s.acc||0;
+    return `<div class="cal-sess" onclick="openSessDetail('${s.id}')" title="클릭하면 오답 상세를 봅니다">
+      <span class="t">${calPad(dt.getHours())}:${calPad(dt.getMinutes())}</span>
+      <span class="ti">${esc(s.title||"")}</span>
+      <span class="md">${MODE_LABEL[s.mode]||s.mode||"-"}</span>
+      <span class="ac" style="color:${acc>=90?"var(--ok)":acc>=70?"var(--brand)":"var(--rose)"}">${pct1(acc)}%</span>
+    </div>`;
+  }).join("");
+}
+function renderCalWeek(){
+  const box=document.getElementById("calWeek"); if(!box) return;
+  const all=getSessions();
+  const now=new Date();
+  const mon=new Date(now); mon.setDate(now.getDate()-((now.getDay()+6)%7)); mon.setHours(0,0,0,0);
+  const LBL=["월","화","수","목","금","토","일"];
+  let maxSec=1; const rows=[];
+  for(let i=0;i<7;i++){
+    const d=new Date(mon); d.setDate(mon.getDate()+i);
+    const k=calKey(d.getFullYear(),d.getMonth(),d.getDate());
+    const ss=all.filter(s=>{ const t=new Date(s.ts); return calKey(t.getFullYear(),t.getMonth(),t.getDate())===k; });
+    const sec=ss.reduce((a,s)=>a+(s.sec||0),0);
+    const avg=ss.length?ss.reduce((a,s)=>a+(s.acc||0),0)/ss.length:null;
+    maxSec=Math.max(maxSec,sec);
+    rows.push([LBL[i],sec,avg,d.getDate()]);
+  }
+  box.innerHTML=rows.map(([l,sec,avg,dd])=>
+    `<div class="cal-wk"><span class="lbl">${l}</span><div class="track"><i style="width:${Math.round(sec/maxSec*100)}%"></i></div><span class="v">${sec?calMinStr(sec)+" · "+pct1(avg)+"%":"-"}</span></div>`
+  ).join("");
+}
 /* ── 연습 기록 페이지 ─────────────────── */
 let hFilter="all";
 function setHFilt(f, el){
@@ -3051,7 +3189,7 @@ function renderHistory(){
   const body = document.getElementById("hBody");
   if(!body) return;
   try{ renderAggPreview(); }catch(e){}
-  try{ renderDayStats(); }catch(e){}
+  try{ renderCal(); }catch(e){}
   const all = getSessions();
   const cnt = document.getElementById("hCount"); if(cnt) cnt.textContent = all.length;
   const list = all.filter(s=> hFilter==="all" || s.mode===hFilter);
