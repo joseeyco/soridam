@@ -393,6 +393,7 @@ select.inp{font-weight:500}
 /* ── 낭독 테스트 ─────────────────── */
 .tts-quote{font-family:var(--mono);font-weight:600;font-size:16px;line-height:1.95;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:14px 16px;white-space:pre-wrap;word-break:break-all}
 .tts-quote .mask{color:transparent;text-shadow:0 0 9px rgba(87,76,58,.32);user-select:none}
+.elkey-in{flex:1;min-width:200px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12.5px;background:var(--bg);color:var(--ink)}
 .tts-ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .tts-res{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .tts-res .box{background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:7px;padding:10px 14px;min-width:118px}
@@ -584,7 +585,8 @@ select.inp{font-weight:500}
         <!-- 듣고치기: 오디오 재생 + 가려진 스크립트 -->
         <div id="hearPane" class="hear-body" style="display:none">
           <div class="player">
-            <button class="pctrl" id="btnHear" onclick="toggleHear()" aria-label="재생">▶</button>
+            <button class="pctrl" id="btnHear" onclick="toggleHear()" aria-label="재생">▶ 재생</button>
+            <input class="elkey-in" id="elKeyIn" type="password" placeholder="ElevenLabs API 키(선택) — 입력 시 자연스러운 음성" oninput="sSet('elKey',this.value.trim())">
             <span class="p-time">남은 시간 <b id="hRemain">00:00</b></span>
             <div class="p-bar"><i id="hbar"></i></div>
             <span class="p-time" id="hElapsedWrap">경과 <b id="hElapsed">00:00</b></span>
@@ -1473,7 +1475,7 @@ function toggleHear(){
 function startHearPlayback(text){
   playing = true;
   if(!hStart) hStart = Date.now();
-  document.getElementById("btnHear").textContent = "II";
+  document.getElementById("btnHear").textContent = "일시정지";
   document.getElementById("hbar").style.width = "0%";
   const hr0 = document.getElementById("hRemain");
   if(hr0){ hr0.textContent = "2초 후 시작"; hr0.classList.remove("warn"); }
@@ -1507,35 +1509,72 @@ function startHearPlayback(text){
     if(e2) e2.textContent = fmt(el);
   }, 250);
 }
+function bestKoVoice(){
+  try{
+    const ko=speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang||""));
+    const pref=["Google 한국의","Google 한국어","SunHi","고운","신디","Yuna"];
+    for(const p of pref){ const v=ko.find(x=>(x.name||"").includes(p)); if(v) return v; }
+    return ko[0]||null;
+  }catch(e){ return null; }
+}
+/* ElevenLabs TTS — 키가 있으면 자연스러운 음성 사용 (실패 시 브라우저 음성으로 폴백) */
+async function elFetchUrl(text){
+  const key=sGet("elKey","")||"";
+  if(!key) return null;
+  const r=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+(sGet("elVoice","")||"21m00Tcm4TlvDq8ikWAM"),{
+    method:"POST",
+    headers:{"xi-api-key":key,"Content-Type":"application/json"},
+    body:JSON.stringify({text:text,model_id:"eleven_multilingual_v2",
+      voice_settings:{stability:.45,similarity_boost:.8,style:.3,use_speaker_boost:true}})
+  });
+  if(!r.ok) throw new Error("EL "+r.status);
+  return URL.createObjectURL(await r.blob());
+}
 function startHearTTS(body, fallbackMsg){
-  const bar = document.getElementById("hbar");
-  const rate = hearRateNow();
-  const totalS = body.length * 0.14 / rate + LEAD_MS/1000;
-  const t0 = Date.now();
+  const bar=document.getElementById("hbar");
+  const rate=hearRateNow();
   if(fallbackMsg) showToast(fallbackMsg);
   clearInterval(window.__hbTts);
-  window.__hbTts = setInterval(()=>{
-    const seg = (Date.now()-t0)/1000;
-    if(bar) bar.style.width = Math.min(100, seg/totalS*100)+"%";
-    const hr = document.getElementById("hRemain");
-    if(hr){ hr.textContent = fmt(totalS-seg); hr.classList.toggle("warn", totalS-seg < 60); }
-  }, 100);
+  elFetchUrl(body).then(url=>{
+    if(!playing||!url){ if(url) URL.revokeObjectURL(url); return; }
+    const a=new Audio(url); a.playbackRate=rate;
+    a.ontimeupdate=()=>{ if(!bar) return; const p=a.duration?(a.currentTime/a.duration*100):0; bar.style.width=Math.min(100,p)+"%"; };
+    a.onended=()=>{ clearInterval(window.__hbTts); URL.revokeObjectURL(url);
+      if(!playing) return; if(bar) bar.style.width="100%";
+      if(loopOne && body===target){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); },300); } else stopHear(); };
+    a.onerror=()=>{ clearInterval(window.__hbTts); URL.revokeObjectURL(url);
+      if(playing) startHearBrowserTTS(body,"ElevenLabs 음성 재생 실패 — 브라우저 음성으로 전환합니다"); };
+    const hr=document.getElementById("hRemain");
+    if(hr){ hr.textContent="…"; hr.classList.remove("warn"); }
+    a.play().catch(()=>{ if(playing) startHearBrowserTTS(body,"음성 재생 실패 — 브라우저 음성으로 전환합니다"); });
+  }).catch(err=>{
+    if(playing) startHearBrowserTTS(body,"ElevenLabs 연결 실패("+err.message+") — 브라우저 음성으로 전환합니다");
+  });
+}
+function startHearBrowserTTS(body, fallbackMsg){
+  const bar=document.getElementById("hbar");
+  const rate=hearRateNow();
+  const totalS=body.length*0.14/rate+LEAD_MS/1000;
+  const t0=Date.now();
+  if(fallbackMsg) showToast(fallbackMsg);
+  clearInterval(window.__hbTts);
+  window.__hbTts=setInterval(()=>{
+    const seg=(Date.now()-t0)/1000;
+    if(bar) bar.style.width=Math.min(100,seg/totalS*100)+"%";
+    const hr=document.getElementById("hRemain");
+    if(hr){ hr.textContent=fmt(totalS-seg); hr.classList.toggle("warn",totalS-seg<60); }
+  },100);
   try{
-    const u = new SpeechSynthesisUtterance(body);
-    u.lang = "ko-KR"; u.rate = rate;
-    u.onend = ()=>{
-      clearInterval(window.__hbTts);
-      if(!playing) return;
-      if(bar) bar.style.width = "100%";
-      if(loopOne && body===target){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); }, 300); }
-      else stopHear();
-    };
-    u.onerror = ()=>{
-      clearInterval(window.__hbTts);
+    const u=new SpeechSynthesisUtterance(body);
+    u.lang="ko-KR"; u.rate=rate;
+    const v=bestKoVoice(); if(v) u.voice=v;
+    u.onend=()=>{ clearInterval(window.__hbTts);
+      if(!playing) return; if(bar) bar.style.width="100%";
+      if(loopOne && body===target){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); },300); } else stopHear(); };
+    u.onerror=()=>{ clearInterval(window.__hbTts);
       showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
-      if(playing) stopHear();
-    };
-    setTimeout(()=>{ try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); } }, LEAD_MS);
+      if(playing) stopHear(); };
+    setTimeout(()=>{ try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); } },LEAD_MS);
   }catch(e){
     showToast("이 브라우저는 음성 재생을 지원하지 않습니다");
     if(playing) stopHear();
@@ -1549,7 +1588,7 @@ function stopHear(){
   clearInterval(window.__hbTts);
   if(hearAudio){ try{ hearAudio.pause(); }catch(e){} hearAudio.onended=null; hearAudio.ontimeupdate=null; }
   if(hStart){ hElapsedBase += (Date.now()-hStart)/1000; hStart = null; }
-  const b = document.getElementById("btnHear"); if(b) b.textContent = "▶";
+  const b = document.getElementById("btnHear"); if(b) b.textContent = "▶ 재생";
 }
 function toggleLoop(){
   loopOne = !loopOne;
@@ -2167,7 +2206,8 @@ function renderAccWrong(){
   let hist={};
   try{ hist=sGet("accWordsAll",{})||{}; }catch(e){}
   /* 스크립트에서 틀린 순서 그대로 표시 — 빈도순 정렬하지 않는다 (요청 4) */
-  const arr=Object.entries(accWrong);
+  /* 첨자(추가)만 틀린 덩어리는 누적 오답 단어에서 제외 */
+  const arr=Object.entries(accWrong).filter(([c,e])=>(e.o||0)>0||(e.t||0)>0);
   if(!arr.length){ box.classList.remove("show"); return; }
   list.innerHTML=arr.map(([c,e])=>{
     const hN=(hist[c]&&hist[c].n)||0;

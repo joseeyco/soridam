@@ -817,6 +817,34 @@ def clean_text(raw, html_mode=False):
     return strip_news_noise("\n".join(lines).strip())
 
 
+# ─────────────────────────────────────────────────────────────
+# v6.4 띄어쓰기 검사·교정 — 조사 분리·문장부호 분리만 보수적으로 결합
+#   (고유명사 '이 대통령', 나이 '만 14살' 오탐 방지: 이/가/은/는 은
+#    '다'로 끝나는 용언 뒤에만 결합)
+# ─────────────────────────────────────────────────────────────
+STRONG_JOSA = ("에서는","에서도","에게서","으로는","으로","로서","로써","이라는","라는",
+               "이라","라고","에는","에도","에게","에서","만큼","처럼","보다","마다",
+               "조차","밖에","까지","부터","대로","을","를","에","의","과","와","도")
+JOSA_RE = re.compile(r"([가-힣A-Za-z0-9]+) (" + "|".join(STRONG_JOSA) + r")(?=[ ,.!?…]|$)")
+DA_JOSA_RE = re.compile(r"([가-힣]{2,}다) (은|는|이|가|도|만)(?=[ ,.!?…]|$)")
+PUNCT_RE = re.compile(r"([가-힣]) ([,.!?])")
+
+def fix_spacing(text):
+    """띄어쓰기 오류 교정. (교정 텍스트, 교정 횟수) 반환 — 글자수(공백제외) 불변."""
+    if not text:
+        return text, 0
+    n0 = nospace(text)
+    cnt = [0]
+    def _rep(m):
+        cnt[0] += 1
+        return m.group(1) + m.group(2)
+    out = JOSA_RE.sub(_rep, text)
+    out = DA_JOSA_RE.sub(_rep, out)
+    out = PUNCT_RE.sub(_rep, out)
+    assert nospace(out) == n0, "띄어쓰기 교정이 글자수를 바꿨습니다"
+    return out, cnt[0]
+
+
 def extract_text(url, base_domain):
     try:
         if not re.search(rf"https?://(www\.)?([a-z0-9-]+\.)*{re.escape(base_domain)}(/|$)", url):
@@ -1005,6 +1033,7 @@ def collect_outlet(name, domain, hist, min_chars=MIN_CHARS, allow_excerpt=True):
         if not pub_ok(c.get("pub")):
             continue
         txt = extract_text(c["url"], domain)
+        txt, _sp_n = fix_spacing(txt) if txt else (txt, 0)   # v6.4 띄어쓰기 검사·교정
         if not txt:
             continue
         txt = polish_pipeline(txt)
