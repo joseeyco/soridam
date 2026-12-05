@@ -652,6 +652,12 @@ select.inp{font-weight:500}
               <button class="btn" onclick="startWordDrillAll()">틀린단어 전체연습</button>
               <button class="btn" onclick="startWordDrillSel()">선택 단어 연습</button>
               <button class="btn ghost" onclick="toggleWordPick()">단어 선택</button>
+              <button class="btn primary" id="wdRetryBtn" style="display:none" onclick="retryWrongWords()">틀린 단어만 다시 연습</button>
+              <button class="btn ghost" id="wdSentBtn" style="display:none" onclick="startSentDrillFromFirst()">틀린문장 연습</button>
+            </div>
+            <div id="wordPickCtrl" style="display:none;align-items:center;gap:6px;margin-top:8px">
+              <button class="chip mini" onclick="wordPickAll(true)">전체선택</button>
+              <button class="chip mini" onclick="wordPickAll(false)">선택해제</button>
             </div>
             <div id="wordPickList" style="display:none;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
           </div>
@@ -660,6 +666,7 @@ select.inp{font-weight:500}
             <div class="btn-row">
               <button class="btn" onclick="startRetryFull()">틀린문장 전체</button>
               <button class="btn" onclick="startRetryOne(0)">한문장 반복치기</button>
+              <button class="btn" onclick="startWordDrillFromFirst()">틀린단어 연습</button>
             </div>
             <div id="retryArea" style="display:none;flex-direction:column;gap:10px">
               <div class="retry-tools">
@@ -1890,6 +1897,11 @@ function _gradeAllInner(){
   document.getElementById("diffBox").innerHTML = marksToHtml(R.marks, R.mT, target, R);
   if(!inRetry){ accWrong={}; accRun=0; }
   accAddWrong(R.marks, R.mT);
+  /* 단어 연습 pass 집계 — 틀린 단어만 추려 다시 연습하기 위함 */
+  if(drillMode && drillList){
+    wrongWordsFromRun(R.marks, R.mT).forEach(w=>drillPassWrong.add(w));
+    drillPassGraded++;
+  }
   const sec = Math.round(elapsedBase + (startAt ? (Date.now()-startAt)/1000 : 0));
   const tsec = (firstKeyAt && lastKeyAt) ? (lastKeyAt - firstKeyAt)/1000 : sec;
   const realCpm = tsec >= 3 ? Math.round(typedChars / (tsec/60)) : cpm;
@@ -1920,11 +1932,13 @@ function _gradeAllInner(){
     }
   });
   if(!drillMode) wrongSents = [...wrongSet].sort((a,b)=>a-b).map(ri=>sents[ri]);
+  /* 1차 테스트(전체지문 첫 채점) 기준 스냅샷 — 문장·단어 연습 전환 시 이 기준을 사용 */
+  if(!drillMode && !inRetry && !isRetest){ drillFirstSents=wrongSents.slice(); drillFirstWords=wordDrillChunks(); }
   if(drillMode){
     document.getElementById("retryBox").style.display="none";
     const dr=document.getElementById("drillRow"); if(dr) dr.style.display="flex";
     const dp=document.getElementById("drillPos");
-    if(dp) dp.textContent=`한문장 반복치기 ${retryIdx+1} / ${wrongSents.length}`;
+    if(dp) dp.textContent = (drillList ? `틀린단어 연습 ${retryIdx+1} / ${drillList.length}` : `한문장 반복치기 ${retryIdx+1} / ${wrongSents.length}`);
   }
   const rb = document.getElementById("retryBox");
   if(rb && !drillMode){
@@ -2240,27 +2254,46 @@ function accAddWrong(marks, mT){
 }
 /* ═══ 틀린단어 연습 (채점 결과에서 진입) ═══ */
 let drillList=null;   /* 단어 연습 중이면 이 목록을 친다 — null이면 틀린문장 */
+/* 1차 테스트 기준 스냅샷 — 문장↔단어 연습을 오갈 때는 항상 1차 기준을 보여준다 */
+let drillFirstWords=null, drillFirstSents=null, drillPassWrong=new Set(), drillPassGraded=0;
 function getDrillList(){ return drillList||wrongSents; }
 function wordDrillChunks(){
   return Object.entries(accWrong).filter(([c,e])=>(e.o||0)>0||(e.t||0)>0).map(([c])=>c);
 }
 function showWordDrill(){
   const box=document.getElementById("wordDrillBox"); if(!box) return;
+  const inWordDrill=!!(drillMode&&drillList);
   const ws=wordDrillChunks();
-  box.style.display=ws.length?"block":"none";
+  box.style.display=ws.length||inWordDrill?"block":"none";
   const info=document.getElementById("wdInfo");
-  if(info) info.textContent=ws.length?`틀린 단어 ${ws.length}개`:"";
+  if(info){
+    if(inWordDrill&&drillPassGraded>0){
+      info.textContent=`이번 연습 ${drillPassGraded}단어 중 틀린 단어 ${drillPassWrong.size}개`
+        +(drillPassWrong.size?" — '틀린 단어만 다시 연습'으로 계속 추려 연습하세요":" — 전부 정확합니다!");
+    } else if(ws.length) info.textContent=`틀린 단어 ${ws.length}개`;
+    else info.textContent="";
+  }
+  const rw=document.getElementById("wdRetryBtn");
+  if(rw) rw.style.display=(inWordDrill&&drillPassWrong.size)?"":"none";
+  const sf=document.getElementById("wdSentBtn");
+  if(sf) sf.style.display=inWordDrill?"":"none";
   const pl=document.getElementById("wordPickList");
   if(pl) pl.innerHTML=ws.map((w,i)=>`<label class="wchip"><input type="checkbox" checked value="${i}"> ${esc(w)}</label>`).join("");
 }
 function toggleWordPick(){
-  const p=document.getElementById("wordPickList"); if(!p) return;
-  p.style.display=p.style.display==="none"||!p.style.display?"flex":"none";
+  const p=document.getElementById("wordPickList"), c=document.getElementById("wordPickCtrl");
+  const open=p.style.display==="none"||!p.style.display;
+  p.style.display=open?"flex":"none";
+  if(c) c.style.display=open?"flex":"none";
+}
+function wordPickAll(on){
+  document.querySelectorAll("#wordPickList input[type=checkbox]").forEach(b=>{ b.checked=on; });
 }
 function startWordDrillAll(){
   const ws=wordDrillChunks(); if(!ws.length){ showToast("틀린 단어가 없어요"); return; }
   drillList=[ws.join(" ")]; retryIdx=0; drillMode=true; inRetry=true;
   pushDrillState();
+  drillPassWrong=new Set(); drillPassGraded=0;
   loadDrill();
 }
 function startWordDrillSel(){
@@ -2269,6 +2302,7 @@ function startWordDrillSel(){
   if(!sel.length){ showToast("연습할 단어를 선택하세요"); return; }
   drillList=sel; retryIdx=0; drillMode=true; inRetry=true;
   pushDrillState();
+  drillPassWrong=new Set(); drillPassGraded=0;
   loadDrill();
 }
 /* 단어장·자주틀린단어에서 진입하는 단어 공부하기 */
@@ -2280,8 +2314,55 @@ function studyWords(list,label){
     else{ document.getElementById("pageList").classList.remove("show"); const pd=document.getElementById("pageDetail"); if(pd) pd.classList.add("show"); }
   }catch(e){}
   pushDrillState();
+  drillPassWrong=new Set(); drillPassGraded=0;
   loadDrill();
   showToast((label||"단어 연습")+" — 테스트 시작을 누르세요");
+}
+/* 이번 pass에서 틀린 단어만 추출 — 현재 target(단어 연습 대상) 기준으로 매핑 */
+function wrongWordsFromRun(marks, mT){
+  if(!drillList||!drillList.length) return [];
+  const offs=[]; let pos=0;
+  drillList.forEach(w=>{ offs.push(pos); pos+=w.length+1; });
+  const bad=new Set();
+  (marks||[]).forEach(mk=>{
+    if(mk.t!=="oja"&&mk.t!=="tal"&&mk.t!=="cheom") return;
+    if(mk.ti==null||mk.ti<0||!mT||!mT.oi||mT.oi[mk.ti]==null) return;
+    const sp=mT.oi[mk.ti];
+    for(let i=drillList.length-1;i>=0;i--){
+      if(sp>=offs[i]&&sp<offs[i]+drillList[i].length){ bad.add(drillList[i]); break; }
+    }
+  });
+  return [...bad];
+}
+/* 재테스트 추림 — 이번 pass에서 틀린 단어만 남겨 다시 연습 (문장 재테스트와 같은 구조) */
+function retryWrongWords(){
+  const ws=[...drillPassWrong];
+  if(!ws.length){ showToast("틀린 단어가 없습니다"); return; }
+  drillList=ws; retryIdx=0; drillMode=true; inRetry=true;
+  drillPassWrong=new Set(); drillPassGraded=0;
+  loadDrill();
+  showToast(`틀린 단어 ${ws.length}개로 다시 연습합니다`);
+}
+/* 문장연습 → 단어연습: 1차 테스트 기준 틀린 단어로 시작 */
+function startWordDrillFromFirst(){
+  const ws=(drillFirstWords&&drillFirstWords.length)?drillFirstWords:wordDrillChunks();
+  if(!ws.length){ showToast("틀린 단어가 없어요"); return; }
+  drillList=ws; retryIdx=0; drillMode=true; inRetry=true; isRetest=false;
+  drillPassWrong=new Set(); drillPassGraded=0;
+  stopRun(); stopHear(); setGradeVisible(false);
+  pushDrillState();
+  loadDrill();
+  showToast(`틀린단어 연습 ${ws.length}개 — 1차 테스트 기준`);
+}
+/* 단어연습 → 문장연습: 1차 테스트 기준 틀린 문장으로 시작 */
+function startSentDrillFromFirst(){
+  const list=(drillFirstSents&&drillFirstSents.length)?drillFirstSents:wrongSents;
+  if(!list.length){ showToast("틀린 문장이 없어요"); return; }
+  const saved=wrongSents; wrongSents=list;
+  drillList=null; drillMode=false;
+  drillPassWrong=new Set(); drillPassGraded=0;
+  startRetryFull();
+  wrongSents=saved;   /* 문장 재테스트 추림은 유지, 1차 기준은 보존 */
 }
 function frequentWordStudy(){
   const merged={};
@@ -2395,7 +2476,7 @@ function resetAll(){
   /* 수집 규격: 괄호안 생략 + 700~1,000자(공백 제외)로 축소 */
   target = fitBody(editorials[cur].body || editorials[0].body);
   revealed = 0; elapsedBase = 0; firstKeyAt = lastKeyAt = null;
-  inRetry = false; firstResult = null; isRetest = false; retestRound = 0; extraMode = false;
+  inRetry = false; firstResult = null; isRetest = false; retestRound = 0; extraMode = false; drillFirstWords=null; drillFirstSents=null; drillPassWrong=new Set(); drillPassGraded=0;
   accWrong={};
   const awb=document.getElementById("accWrongBox"); if(awb) awb.classList.remove("show");
   document.getElementById("typer").value = "";
@@ -2927,7 +3008,7 @@ function beginExtraPractice(body, sents, msg){
   document.querySelectorAll("main.content .page").forEach(p=>p.classList.toggle("show", p.id==="pageDetail"));
   if(typeof setSideActive==="function") setSideActive("pageList");
   wrongSents=sents.slice(); retryMode="all"; retryIdx=0;
-  inRetry=false; isRetest=false; retestRound=0; extraMode=true; drillMode=false;
+  inRetry=false; isRetest=false; retestRound=0; extraMode=true; drillMode=false; drillFirstWords=null; drillFirstSents=null; drillPassWrong=new Set(); drillPassGraded=0;
   firstResult=null;
   stopRun(); stopHear(); testStarted=false; setGradeVisible(false);
   target=body; revealed=0; elapsedBase=0; firstKeyAt=lastKeyAt=null;
