@@ -400,9 +400,17 @@ def pub_ok(pub, ref=None):
 # ─────────────────────────────────────────────────────────────
 # Bing News RSS → 최신 사설 후보
 # ─────────────────────────────────────────────────────────────
+# v7 주제 다양화 — 날짜별로 3개 주제를 순환해 다양한 분야의 사설이 고르게 들어오게 한다
+TOPICS = ["경제","환경","문화","사회","교육","과학기술","국제","복지","노동","주택",
+          "보건","안보","기후","농업","금융","노후","출산","교통","지방소멸","AI"]
+
 def bing_items(domain):
     seen, out = set(), []
-    for q in (f'"[사설]" site:{domain}', f'사설 site:{domain}', f'"[기고]" OR "논설" site:{domain}'):
+    day_n = TODAY.timetuple().tm_yday
+    topics = [TOPICS[(day_n*3+i) % len(TOPICS)] for i in range(3)]   # 날짜별 3주제 순환
+    qs = [f'사설 {t} site:{domain}' for t in topics]                  # 주제 쿼리 우선
+    qs += [f'"[사설]" site:{domain}', f'사설 site:{domain}', f'"[기고]" OR "논설" site:{domain}']
+    for q in qs:
         url = f"https://www.bing.com/news/search?q={urllib.parse.quote(q)}&format=RSS&setLang=ko"
         try:
             d = fetch(url).decode("utf-8", "replace")
