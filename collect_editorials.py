@@ -2,6 +2,8 @@
 """소담 사설 자동수집기 v6 — 무료 Bing News RSS 기반 (GitHub Actions 매일 04:00 KST 실행용)
 
 v6 변경점 (v5 대비) — 데이터 검증에서 확인된 5개 결함 대응
+ v8 정치 사설 후순위 : 제목 기반 정치 주제 판정 → 정치 사설은 비정치 후보로 10편을
+                       채우지 못했을 때만 최후 보충으로 사용 (사용자 지정 우선순위)
  ① 편수 보증     : 미달 시 '미사용 신문사'로만 보충. 10편 미만이면 exit code 1 + JSON "incomplete": true
                    (기존에는 조용히 8~9편을 커밋해 4일치가 모자랐음)
  ② 꼬리 오염 제거 : 추천기사·관련기사 제목이 본문 뒤에 붙는 문제 → 도메인별 컨테이너 스킵(SKIP_ATTR_EXTRA)
@@ -403,6 +405,15 @@ def pub_ok(pub, ref=None):
 # v7 주제 다양화 — 날짜별로 3개 주제를 순환해 다양한 분야의 사설이 고르게 들어오게 한다
 TOPICS = ["경제","환경","문화","사회","교육","과학기술","국제","복지","노동","주택",
           "보건","안보","기후","농업","금융","노후","출산","교통","지방소멸","AI"]
+
+# v8 정치 사설 후순위 — 제목 기반 정치 주제 판정 (정치 사설은 최후 보충으로 이연)
+POLITICAL_RE = re.compile(
+    r"정치|국회|국무총리|총리|대통령|여야|여당|야당|원내|총선|지방선거|재보선|선거|"
+    r"탄핵|국감|국정조사|청와대|내각|장관|당대표|최고위원|민주당|국민의힘|비대위|공천")
+
+
+def is_political(title):
+    return bool(POLITICAL_RE.search(title or ""))
 
 def bing_items(domain):
     seen, out = set(), []
@@ -1062,6 +1073,7 @@ def collect_outlet(name, domain, hist, min_chars=MIN_CHARS, allow_excerpt=True):
             "title_full": with_outlet(name, c["title"]),
             "text": fitted, "chars": nospace(fitted), "orig_chars": orig,
             "excerpted": excerpted, "profile": topic_profile(ctitle, fitted),
+            "political": is_political(ctitle),          # v8: 정치 사설 표시 → 최후 보충으로 이연
         })
         time.sleep(0.5)
     cands.sort(key=lambda x: (x["excerpted"], abs(x["chars"] - TARGET_CHARS)))   # 발췌 없는 것 우선
@@ -1076,7 +1088,7 @@ def main():
     order = list(OUTLETS.items())
     random.Random(TODAY.strftime("%Y%m%d")).shuffle(order)      # 신문사 순서 편향 제거
 
-    chosen, topic_skipped = [], 0
+    chosen, deferred, topic_skipped = [], [], 0
     for name, domain in order:
         if len(chosen) >= PICK:
             break
@@ -1084,9 +1096,24 @@ def main():
             if any(same_topic(c["profile"], x["profile"]) for x in chosen):
                 topic_skipped += 1
                 continue
-            chosen.append(c)                                    # 신문사당 1편
+            if c.get("political"):              # v8: 정치 사설은 일단 이연 — 비정치 후보가 모자랄 때만 사용
+                deferred.append(c)
+                continue
+            chosen.append(c)                    # 신문사당 1편
             break
         time.sleep(1.0)
+
+    # v8 정치 사설 보충 — 비정치 후보로 10편을 채우지 못했을 때만 (가장 후순위)
+    pol_used = 0
+    for c in deferred:
+        if len(chosen) >= PICK:
+            break
+        if any(x["outlet"] == c["outlet"] for x in chosen):
+            continue
+        if any(same_topic(c["profile"], x["profile"]) for x in chosen):
+            continue
+        chosen.append(c)
+        pol_used += 1
 
     # 미달 시 완화 조건으로 보충 (동일주제 금지 · 과거 중복 금지 · 1,100자 미만 유지)
     def relaxed_fill(ignore_topic=False):
@@ -1135,6 +1162,7 @@ def main():
     out = {
         "date": TODAY.strftime("%Y-%m-%d"),
         "criteria": "700~1,099자(공백 제외) · 초과분은 문장 단위 자동발췌 · 과거 수집분/동일 주제/동일 신문사 제외 · "
+                    "정치 주제 사설은 가장 후순위(비정치 후보로 미달 시에만 보충) · "
                     "미달분은 완화 조건(동일주제X·과거중복X·1,100자 미만)으로 보충 · 길이 오름차순 1~10번",
         "collected_at": TODAY.isoformat(timespec="seconds"),
         "count": len(picked),
@@ -1151,7 +1179,7 @@ def main():
         if p.get("relaxed"):
             tag += " (완화)"
         print(f'{p["no"]:>2}. [{p["src"]}] {p["chars"]}자{tag} | {p["title"][:60]}')
-    print(f"\n최종 {len(picked)}편 / 주제 중복으로 건너뜀 {topic_skipped}건")
+    print(f"\n최종 {len(picked)}편 / 주제 중복으로 건너뜀 {topic_skipped}건 / 정치 사설 이연 후 사용 {pol_used}건")
     if len(picked) < PICK:
         print(f"⚠ 조건을 만족하는 사설이 {PICK}편에 못 미칩니다 ({len(picked)}편). 로그의 bing err를 확인하세요.",
               file=sys.stderr)
