@@ -296,6 +296,9 @@ button.guarded:hover{filter:none}
 .aw.old .awc{color:#D5D8DB}
 .awdot{display:inline-block;width:4px;height:4px;border-radius:50%;background:#D3D7DB;margin-right:6px;vertical-align:1px}
 .aw.old .awdot{background:transparent;border:1px solid #E6E9EC}
+/* 누적오답 문맥 표시 — 채점 결과와 같은 오자·탈자 색상 */
+.awc .d-o{color:var(--c-oja);font-weight:700}
+.awc .d-t{color:var(--c-tal);font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .retry-diff{font-family:var(--script);font-weight:600;font-size:17px;line-height:1.9;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto}
 /* 듣고치기 */
 .hear-body{display:flex;flex-direction:column;gap:14px}
@@ -549,9 +552,8 @@ select.inp{font-weight:500}
           </label>
           </span>
           <span id="hearOnly" class="hear-only" style="display:none">
-          <label class="sel-lbl">듣기 속도
-            <input type="range" id="hearRate" class="range" min="0.5" max="1.6" step="0.05" value="0.7" oninput="onHearRate(this.value)">
-            <b id="hearRateVal" style="font-family:var(--num);font-size:12.5px;color:var(--brand);width:42px">0.70배</b>
+          <label class="sel-lbl">듣기 배속(속도 연동)
+            <b id="hearRateVal" style="font-family:var(--num);font-size:12.5px;color:var(--brand)">0.70배</b>
           </label>
           <button class="chip" id="chipLoop" onclick="toggleLoop()" title="듣기 종료 후 마지막 문장을 다시 재생합니다">한 줄 구간 반복</button>
           </span>
@@ -637,7 +639,7 @@ select.inp{font-weight:500}
             <button class="btn primary" onclick="startRetest()">▶ 테스트 시작</button>
           </div>
           <div class="accwrong" id="accWrongBox">
-            <h4>누적 오답 단어 <span>많이 틀린 순 · ● 이번 테스트 / ○ 지난 테스트만</span></h4>
+            <h4>누적 오답 단어 <span>스크립트에 틀린 순서대로 · ● 이번 테스트 / ○ 지난 테스트만</span></h4>
             <div class="aw-list" id="accWrongList"></div>
           </div>
           <div class="retry" id="retryBox" style="display:none">
@@ -669,43 +671,6 @@ select.inp{font-weight:500}
             </div>
           </div>
         </div>
-      </div>
-    </div>
-    <!-- ═══ 3. 낭독 테스트 ═══ -->
-    <div class="page" id="pageTTS">
-      <div class="board-head">
-        <h1>낭독 테스트</h1>
-        <div class="sub">지문을 소리 내어 읽고 그대로 받아써 보세요 · 정확도와 <b>실측 속도</b>로 현재 실력을 진단합니다</div>
-      </div>
-      <div class="settings">
-        <div class="set-row compact">
-          <label class="sel-lbl">지문
-            <select id="ttsPick" class="inp" style="flex:0 1 420px" onchange="loadTts()"></select>
-          </label>
-          <label class="sel-lbl">말하기 속도
-            <input type="range" id="ttsRate" class="range" min="0.5" max="1.6" step="0.05" value="1" oninput="document.getElementById('ttsRateVal').textContent=(+this.value).toFixed(2)+'배';const __a=document.getElementById('ttsAudio');if(__a)__a.playbackRate=+this.value;">
-            <b id="ttsRateVal" style="font-family:var(--num);font-size:12.5px;color:var(--brand);width:42px">1.00배</b>
-          </label>
-          <button class="chip" id="ttsMask" onclick="toggleTtsMask()">원문 가리기</button>
-        </div>
-      </div>
-      <div class="practice-card">
-        <div class="tts-quote" id="ttsQuote"></div>
-        <div class="tts-ctl">
-          <button class="btn primary" id="ttsPlay" onclick="ttsSpeak()">▶ 낭독 시작</button>
-          <button class="btn ghost" onclick="ttsStop()">■ 정지</button>
-          <button class="btn primary" onclick="ttsFinish()">읽기 완료</button>
-          <span class="p-time" style="margin-left:auto">경과 <b id="ttsElapsed">00:00</b></span>
-        </div>
-        <div class="typing-area" style="margin-top:14px">
-          <label for="ttsTyper">받아쓰기 <span style="font-weight:400;color:var(--ink-soft)">(선택 · 정확도 확인용)</span></label>
-          <textarea id="ttsTyper" spellcheck="false" placeholder="들은 내용을 그대로 받아쓰세요" aria-label="낭독 테스트 받아쓰기"></textarea>
-        </div>
-        <div class="btn-row">
-          <button class="btn primary run-hidden" id="ttsGradeBtn" onclick="ttsGrade()">채점하기</button>
-          <span class="type-hint" id="ttsHint">정확도 <b>—</b> · 실측 <b>—</b></span>
-        </div>
-        <div class="tts-res" id="ttsRes" style="display:none"></div>
       </div>
     </div>
     <!-- ═══ 4. 연습 기록 ═══ -->
@@ -776,7 +741,6 @@ select.inp{font-weight:500}
           <div class="desc">원문 글자 → 잘못 친 글자(초성 기준) — 예: ㄱ→ㄴ은 &#39;ㄱ&#39; 자리를 &#39;ㄴ&#39;으로 잘못 입력한 경우</div>
           <div class="bars" id="confChart"></div>
         </div>
-      </div>
       <div class="chart-card">
         <h3>자주 틀린 단어 (한글)</h3>
         <div class="desc">단어 행을 클릭하면 단어장에 추가하고 단어장 관리로 이동합니다</div>
@@ -1094,30 +1058,39 @@ function setLv(n){
   buildSpeedButtons(); resetAll();
   if(curTab==="hear") syncHearRateUi();
 }
-/* 마이페이지 '현재 실력'을 공부페이지 기본값으로 적용 (요청 3) */
+/* 마이페이지 '현재 실력'·'목표 속도'를 모든 테스트 기본값으로 적용 (요청 3·8) */
 function applyProfileLv(){
   const p=getProfile(); const n=+p.lv||1;
-  if(!LV[n]) return;
-  lv=n; cpm=LV[n].from;
-  const s=document.getElementById("lvSel"); if(s) s.value=n;
+  if(LV[n]){
+    lv=n;
+    const s=document.getElementById("lvSel"); if(s) s.value=n;
+  }
+  const g=+p.goalCpm;
+  cpm = (g>=100 && g<=600) ? g : LV[lv].from;   /* 목표 속도 = 모든 테스트 기본 속도 (요청 8) */
   buildSpeedButtons(); updateNotes();
   resetTimes();
 }
 function buildSpeedButtons(){
   const L = LV[lv], g = document.getElementById("chSel");
   g.innerHTML = "";
-  for(let c=L.from; c<=L.to; c+=10){
+  const opts=[];
+  for(let c=L.from; c<=L.to; c+=10) opts.push(c);
+  if(opts.indexOf(cpm)<0) opts.push(cpm);   /* 목표 속도가 실력 구간 밖이어도 선택지에 그대로 포함 */
+  opts.sort((a,b)=>a-b);
+  opts.forEach(c=>{
     const o = document.createElement("option");
     o.value = c; o.textContent = c + " 자/분";
     if(c===cpm) o.selected = true;
     g.appendChild(o);
-  }
+  });
+  updateHearRateUi();
   updateNotes();
 }
 function setCpmSel(c){
   if(!confirmAbort()){ document.getElementById("chSel").value = cpm; return; }
   cpm = c; stopRun();
   resetTimes(); renderPrompt(); updateNotes();
+  updateHearRateUi();   /* 속도(자/분) 선택 → 듣기 배속 자동 연동 (요청 7) */
 }
 function setLine(n){
   if(!confirmAbort()){ document.getElementById("lineSel").value = showLines; return; }
@@ -1371,7 +1344,7 @@ function stopRun(){
   if(startAt){ elapsedBase += (Date.now()-startAt)/1000; startAt = null; }
   const b = document.getElementById("btnPlay"); if(b) b.innerHTML = "▶ 테스트 시작";
   setGuardUI(false);
-  if(pendingProfileLv){ pendingProfileLv=false; applyProfileLv(); }
+  if(pendingProfileLv || pendingProfileGoal){ pendingProfileLv=false; pendingProfileGoal=false; applyProfileLv(); }
 }
 function toggleRun(){
   if(running){ stopRun(); renderPrompt(); return; }
@@ -1413,20 +1386,19 @@ function rewindRun(){
   resetTimes(); renderPrompt(); updateStats(); updateTimes();
   startRun();
 }
-/* ── 듣고치기 (데모: 브라우저 TTS) ── */
+/* ── 듣고치기: 연설체는 수집된 낭독 오디오, 나머지는 스크립트 기준 TTS ── */
 let hCdTimer=null, hStart=null, hElapsedBase=0;
-let hearRateOverride=null;                                   /* 듣고치기 속도 (null=실력 등급 기본 속도) */
-function hearRateNow(){ const l=(typeof lv!=="undefined"&&LV[lv])?lv:1; return hearRateOverride || LV[lv].rate; }
-function onHearRate(v){
-  hearRateOverride = +v;
-  const b=document.getElementById("hearRateVal"); if(b) b.textContent=(+v).toFixed(2)+"배";
-  /* 재생 중에 속도를 바꾸면 즉시 새 속도로 다시 재생 */
-  if(playing && curTab==="hear"){ stopHear(); startHearPlayback(); }
+let hearAudio=null;   /* 연설체 낭독 오디오 재생용 */
+/* 듣기 배속은 속도(자/분) 선택과 자동 연동 — 300자/분 = 1.00배 기준 (요청 7) */
+function hearRateNow(){ return Math.min(1.6, Math.max(0.5, (typeof cpm==="number"?cpm:110)/300)); }
+function updateHearRateUi(){
+  const b=document.getElementById("hearRateVal");
+  if(b) b.textContent=hearRateNow().toFixed(2)+"배";
 }
-function syncHearRateUi(){
-  const r=hearRateNow(), el=document.getElementById("hearRate"), b=document.getElementById("hearRateVal");
-  if(el) el.value=r;
-  if(b) b.textContent=(+r).toFixed(2)+"배";
+function syncHearRateUi(){ updateHearRateUi(); }
+function hearAudioEl(){
+  if(!hearAudio){ hearAudio=document.createElement("audio"); hearAudio.preload="auto"; hearAudio.style.display="none"; document.body.appendChild(hearAudio); }
+  return hearAudio;
 }
 function loopSegment(){
   const s = target.trim().split(/(?<=[.!?])\s+/);
@@ -1447,44 +1419,80 @@ function startHearPlayback(text){
   playing = true;
   if(!hStart) hStart = Date.now();
   document.getElementById("btnHear").textContent = "II";
-  const body = text || target;
   document.getElementById("hbar").style.width = "0%";
   const hr0 = document.getElementById("hRemain");
-  if(hr0) hr0.textContent = "2초 후 시작";
-  const playBody = ()=>{
-    const u = new SpeechSynthesisUtterance(body);
-    u.lang = "ko-KR"; u.rate = hearRateNow();
-    u.onend = ()=>{
-      if(!playing) return;
-      document.getElementById("hbar").style.width = "100%";
-      clearInterval(window.__hb);
-      if(loopOne && !text){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); }, 300); }
-      else stopHear();
+  if(hr0){ hr0.textContent = "2초 후 시작"; hr0.classList.remove("warn"); }
+  const body = text || target;
+  const ed = (typeof editorials!=="undefined" && editorials[cur]) ? editorials[cur] : null;
+  if(ed && ed.audio && !text){
+    /* 연설체 — 수집된 낭독 오디오 파일로 재생 (요청 6) */
+    const a = hearAudioEl();
+    if(a.dataset.src !== ed.audio){ a.dataset.src = ed.audio; a.src = ed.audio; }
+    a.playbackRate = hearRateNow();
+    if("preservesPitch" in a) a.preservesPitch = true;
+    a.onended = ()=>{ if(!playing) return; stopHear(); };
+    a.onerror = ()=>{ if(playing) startHearTTS(body, "오디오 재생 실패 — 음성합성으로 전환합니다"); };
+    try{ a.currentTime = 0; }catch(e){}
+    a.ontimeupdate = ()=>{
+      if(!playing || !a.duration) return;
+      document.getElementById("hbar").style.width = (a.currentTime/a.duration*100)+"%";
+      const hr=document.getElementById("hRemain");
+      if(hr) hr.textContent = fmt(Math.max(0, a.duration - a.currentTime));
     };
-    speechSynthesis.speak(u);
-  };
-  setTimeout(playBody, LEAD_MS);
-  const hRate = hearRateNow();
-  const totalS = body.length * 0.14 / hRate + LEAD_MS/1000;
-  const t0 = Date.now();
-  const bar = document.getElementById("hbar"); let w = 0;
+    a.play().catch(()=>{ if(playing) startHearTTS(body, "오디오 재생 실패 — 음성합성으로 전환합니다"); });
+  } else {
+    /* 사설·논설체 등 — 스크립트 기준 TTS 재생 (요청 6) */
+    startHearTTS(body);
+  }
+  /* 경과 시간 표시 */
   clearInterval(window.__hb);
   window.__hb = setInterval(()=>{
-    w += 100/(totalS*10); if(w>100) w=100;
-    bar.style.width = w+"%";
-    const seg = (Date.now()-t0)/1000;
     const el = hElapsedBase + (hStart ? (Date.now()-hStart)/1000 : 0);
-    document.getElementById("hElapsed").textContent = fmt(el);
+    const e2 = document.getElementById("hElapsed");
+    if(e2) e2.textContent = fmt(el);
+  }, 250);
+}
+function startHearTTS(body, fallbackMsg){
+  const bar = document.getElementById("hbar");
+  const rate = hearRateNow();
+  const totalS = body.length * 0.14 / rate + LEAD_MS/1000;
+  const t0 = Date.now();
+  if(fallbackMsg) showToast(fallbackMsg);
+  clearInterval(window.__hbTts);
+  window.__hbTts = setInterval(()=>{
+    const seg = (Date.now()-t0)/1000;
+    if(bar) bar.style.width = Math.min(100, seg/totalS*100)+"%";
     const hr = document.getElementById("hRemain");
-    hr.textContent = fmt(totalS-seg);
-    hr.classList.toggle("warn", totalS-seg < 60);
+    if(hr){ hr.textContent = fmt(totalS-seg); hr.classList.toggle("warn", totalS-seg < 60); }
   }, 100);
+  try{
+    const u = new SpeechSynthesisUtterance(body);
+    u.lang = "ko-KR"; u.rate = rate;
+    u.onend = ()=>{
+      clearInterval(window.__hbTts);
+      if(!playing) return;
+      if(bar) bar.style.width = "100%";
+      if(loopOne && body===target){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); }, 300); }
+      else stopHear();
+    };
+    u.onerror = ()=>{
+      clearInterval(window.__hbTts);
+      showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
+      if(playing) stopHear();
+    };
+    setTimeout(()=>{ try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); } }, LEAD_MS);
+  }catch(e){
+    showToast("이 브라우저는 음성 재생을 지원하지 않습니다");
+    if(playing) stopHear();
+  }
 }
 function stopHear(){
   playing = false;
   if(hCdTimer){ clearInterval(hCdTimer); hCdTimer = null; }
-  speechSynthesis.cancel();
+  try{ speechSynthesis.cancel(); }catch(e){}
   clearInterval(window.__hb);
+  clearInterval(window.__hbTts);
+  if(hearAudio){ try{ hearAudio.pause(); }catch(e){} hearAudio.onended=null; hearAudio.ontimeupdate=null; }
   if(hStart){ hElapsedBase += (Date.now()-hStart)/1000; hStart = null; }
   const b = document.getElementById("btnHear"); if(b) b.textContent = "▶";
 }
@@ -2015,8 +2023,8 @@ function accAddWrong(marks, mT){
       else typ.x++;
       if(mk.ti!=null && mk.ti>=0){ hasCtx=true; t0=Math.min(t0,mk.ti); t1=Math.max(t1,mk.ti+1); }
     });
-    /* 오답 한 자가 아니라 오답이 발생한 단어·음절로 저장: 띄어쓰기 기준 최대 2어절
-       (틀린 글자가 있는 어절 + 바로 앞 어절) — 공백이 살아있는 원문(mT.src) 기준 */
+    /* 오답을 어절(띄어쓰기 덩어리) 단위 문맥으로 저장: 틀린 글자가 속한 덩어리에
+       인접한 덩어리 하나를 더해 "결정할 때"처럼 두 덩어리로 표시 (요청 3) */
     let ksInfo=[];
     if(mT && mT.src && hasCtx){
       const src=mT.src, oi=mT.oi, oe=mT.oe;
@@ -2024,21 +2032,32 @@ function accAddWrong(marks, mT){
       const s1 = (t1-1>=0 && oe[t1-1]!=null) ? oe[t1-1] : -1;
       if(s0>=0 && s1>=0){
         const isSp=c=>/\s/.test(c);
+        /* 틀린 글자들이 속한 덩어리(어절) 범위 */
         let ws=s0; while(ws>0 && src[ws-1] && !isSp(src[ws-1])) ws--;
         let we=s1; while(we<src.length && src[we] && !isSp(src[we])) we++;
-        let a=ws;
-        if(ws>0){ let p=ws-1; while(p>0 && src[p-1] && !isSp(src[p-1])) p--; a=p; }
-        const ctx=src.slice(a,we);
+        /* 이미 두 덩어리 이상에 걸친 오답이면 그대로, 한 덩어리면 인접 덩어리 하나를 붙인다
+           (뒤 덩어리가 있으면 뒤를, 없으면 앞을 붙임) */
+        const spanWords=(a,b)=>{ let n=0; for(let i=a;i<b;i++){ if(!isSp(src[i]) && (i===a || isSp(src[i-1]))) n++; } return n; };
+        if(spanWords(ws,we)<2){
+          let p=we; while(p<src.length && isSp(src[p])) p++;
+          if(p<src.length){ let q=p; while(q<src.length && !isSp(src[q])) q++; we=q; }
+          else{
+            let q=ws; while(q>0 && isSp(src[q-1])) q--;
+            let r2=q; while(r2>0 && !isSp(src[r2-1])) r2--;
+            if(r2<q) ws=r2;
+          }
+        }
+        const ctx=src.slice(ws,we);
         if(ctx && ctx.replace(/\s/g,"")){
           key=ctx;
           buf.forEach(mk=>{
-            if(mk.ti!=null && mk.ti>=0 && oi[mk.ti]!=null && oi[mk.ti]>=a && oi[mk.ti]<we && mk.t!=="ok")
-              ksInfo.push({pos:oi[mk.ti]-a, ch:mk.c, w:mk.w||"", t:mk.t});
+            if(mk.ti!=null && mk.ti>=0 && oi[mk.ti]!=null && oi[mk.ti]>=ws && oi[mk.ti]<we && mk.t!=="ok")
+              ksInfo.push({pos:oi[mk.ti]-ws, ch:mk.c, w:mk.w||"", t:mk.t});
           });
         }
       }
     }
-    key = key.slice(0,24);
+    key = key.slice(0,120);
     if(!key){ buf=[]; return; }
     const e=accWrong[key]||(accWrong[key]={n:0,o:0,t:0,x:0,wt:{},runs:0,lastRun:0,ks:[]});
     e.n++; e.o+=typ.o; e.t+=typ.t; e.x+=typ.x;
@@ -2070,13 +2089,30 @@ function accAddWrong(marks, mT){
   }catch(e){}
   renderAccWrong();
 }
+/* 누적오답 문맥 표시: 채점 결과와 마찬가지로 틀린 글자에 내가 쓴 오답을 괄호로 병기 (요청 3) */
+function ctxLabelHtml(ctx, ks){
+  const byPos={};
+  (ks||[]).forEach(k=>{ (byPos[k.pos]=byPos[k.pos]||[]).push(k); });
+  let out="";
+  for(let i=0;i<ctx.length;i++){
+    const hits=byPos[i];
+    if(hits){
+      hits.forEach(k=>{
+        if(k.t==="oja") out+=`<span class="d-o">${esc(ctx[i])}(${esc(k.w)})</span>`;
+        else out+=`<span class="d-t">${esc(ctx[i])}</span>`;
+      });
+    } else out+=esc(ctx[i]);
+  }
+  return out;
+}
 function renderAccWrong(){
   const box=document.getElementById("accWrongBox"), list=document.getElementById("accWrongList");
   if(!box||!list) return;
   /* 이번 테스트에서 틀린 덩어리만 표시 — 과거 누적과 섞지 않는다 */
   let hist={};
   try{ hist=sGet("accWordsAll",{})||{}; }catch(e){}
-  const arr=Object.entries(accWrong).sort((a,b)=>b[1].n-a[1].n);
+  /* 스크립트에서 틀린 순서 그대로 표시 — 빈도순 정렬하지 않는다 (요청 4) */
+  const arr=Object.entries(accWrong);
   if(!arr.length){ box.classList.remove("show"); return; }
   list.innerHTML=arr.map(([c,e])=>{
     const hN=(hist[c]&&hist[c].n)||0;
@@ -2085,10 +2121,10 @@ function renderAccWrong(){
     const wt=Object.entries(e.wt||{}).map(([w,n2])=>w+"×"+n2).join(",");
     /* 처음 틀린 오답은 단어만 — 문맥·통계 표시는 반복된 오답부터 */
     const isFirst = hN<=1 && e.n<=1;
-    const label = isFirst ? (c.split(/\s+/).pop()||c) : c;
     const tt = isFirst ? "이번에 처음 틀린 단어"
       : `누적 ${hN}회 틀림${det.length?" · "+det.join(" · "):""}${wt?" · 잘못 친 글자: "+wt:""}`;
-    return `<span class="aw" title="${tt}"><span class="awdot"></span><span class="awc">${esc(label)}</span></span>`;
+    const inner = (e.ks && e.ks.length) ? ctxLabelHtml(c, e.ks) : esc(c);
+    return `<span class="aw" title="${tt}"><span class="awdot"></span><span class="awc">${inner}</span></span>`;
   }).join("");
   box.classList.add("show");
 }
@@ -2175,7 +2211,6 @@ function updateProgress(){
 }
 /* ── 입력 이벤트 ── */
 document.getElementById("typer").addEventListener("input", updateProgress);
-document.getElementById("ttsTyper").addEventListener("input", ttsGradeShow);
 document.getElementById("retryTyper").addEventListener("input", ()=>{
   const t=performance.now();
   if(!rtFirst) rtFirst=t;
@@ -2307,7 +2342,6 @@ function goPage(id, ev){
   if(id==="pageStats") renderStats();
   if(id==="pageVocab") renderVocab();
   if(id==="pageUser") renderUser();
-  if(id==="pageTTS") loadTts();
 }
 /* ── 프로필 ─────────────────── */
 const DEFAULT_PROFILE = {name:"수험생", lv:1, goalCpm:300, note:"", joined:Date.now()};
@@ -2324,8 +2358,19 @@ function saveProfileField(k, v){
       showToast("실력을 저장했습니다 — 공부페이지에 바로 적용됩니다");
     }
   }
+  if(k==="goalCpm"){
+    const g=+v;
+    if(!(g>=100 && g<=600)) return;   /* 입력 중인 중간값(빈 값·한 자리)은 무시 */
+    if(runningNow()){
+      pendingProfileGoal = true;
+      showToast("테스트가 끝난 뒤 새 목표 속도가 적용됩니다");
+    } else {
+      applyProfileLv();
+      showToast("목표 속도를 모든 테스트 기본 속도로 적용했습니다");
+    }
+  }
 }
-var pendingProfileLv=false;
+var pendingProfileLv=false, pendingProfileGoal=false;
 function renderHeaderUser(){
   const p = getProfile();
   const n = document.getElementById("userName"); if(n) n.textContent = p.name || "수험생";
@@ -2469,6 +2514,10 @@ function delVocab(w){
   renderVocab(); renderStats();
   showToast("삭제했습니다");
 }
+function delVocabIdx(i){
+  const v=vListNow[i]; if(!v) return;
+  delVocab(v.w);
+}
 /* 3회 이상 반복 오답 단어의 문맥 패턴 — 앞·뒤 어절 최다 조합을 단어장에 표시 */
 function vocabPatTxt(w){
   let ctx=null; try{ ctx=sGet("words_ctx",{})[w]; }catch(e){}
@@ -2483,8 +2532,8 @@ function renderVocab(){
   if(!box) return;
   const all = getVocab().sort((a,b)=>((b.cnt||1)-(a.cnt||1)) || ((b.last||0)-(a.last||0)));   /* 오답 빈도순 */
   const cnt = document.getElementById("vCount"); if(cnt) cnt.textContent = all.length;
-  const autoOk = v=> v.manual || (v.cnt||1)>=2;   /* 오답 수집분은 2회 이상 틀린 것만 노출 */
-  vListNow = all.filter(v=> (vFilter==="all" ? true : (vFilter==="auto" ? v.auto : v.manual)) && autoOk(v));
+  /* 수집된 내역은 모두 노출 — 단어장 관리에서 숨김 없이 그대로 확인 (요청 5) */
+  vListNow = all.filter(v=> (vFilter==="all" ? true : (vFilter==="auto" ? v.auto : v.manual)));
   if(!vListNow.length){
     box.innerHTML = `<div class="empty"><b>${all.length ? "조건에 맞는 단어가 없습니다" : "아직 모은 단어가 없습니다"}</b>연습 후 채점하면 틀린 단어가 자동으로 모입니다.<br>위 입력창으로 직접 추가할 수도 있습니다.</div>`;
     return;
@@ -2496,7 +2545,7 @@ function renderVocab(){
       <span class="m">${v.cnt||1}회 · ${relDate(v.last)}${(v.cnt||1)>=3?vocabPatTxt(v.w):""}</span>
       <span class="acts">
         <button class="chip mini" onclick="speakVocab(${i})" title="소리로 듣기">▶</button>
-        <button class="icon-btn" onclick="delVocab('${esc(v.w)}')" title="삭제" aria-label="삭제">✕</button>
+        <button class="icon-btn" onclick="delVocabIdx(${i})" title="삭제" aria-label="삭제">✕</button>
       </span>
     </div>`;
   const ko=vListNow.map((v,i)=>[v,i]).filter(([v])=>kindOf(v.w)==="ko");
@@ -2815,125 +2864,6 @@ function renderStats(){
     }
   }
 }
-/* ── 낭독 테스트 페이지 ─────────────────── */
-let ttsIdx=0, ttsTimer=null, ttsStart=null, ttsElapsed=0, ttsMask=false;
-function loadTts(){
-  const sel = document.getElementById("ttsPick");
-  if(!sel) return;
-  if(!sel.options.length){
-    sel.innerHTML = editorials.map((e,i)=>`<option value="${i}">[${LV[e.lv].name}] [${hdrOf(e)}] ${String(e.no).padStart(2,"0")}. ${e.title} · ${e.chars}자</option>`).join("");
-  }
-  if(ttsIdx>=editorials.length) ttsIdx=0;
-  sel.value = ttsIdx;
-  renderTtsQuote();
-}
-function renderTtsQuote(){
-  const e = editorials[ttsIdx];
-  const q = document.getElementById("ttsQuote");
-  if(!q) return;
-  const body = (e.body || "").replace(/\\엔/g,"\n");
-  q.innerHTML = ttsMask ? `<span class="mask">${esc(body)}</span>` : esc(body);
-}
-function toggleTtsMask(){
-  ttsMask = !ttsMask;
-  const b = document.getElementById("ttsMask");
-  if(b){ b.classList.toggle("on", ttsMask); b.textContent = ttsMask ? "원문 보이기" : "원문 가리기"; }
-  renderTtsQuote();
-}
-function ttsSpeak(){
-  const g0=document.getElementById("ttsGradeBtn"); if(g0) g0.classList.add("run-hidden");
-  const e = editorials[ttsIdx];
-  const rate = +(document.getElementById("ttsRate")||{value:1}).value;
-  const p = document.getElementById("ttsPlay");
-  /* 아나운서 낭독 파일(audio 필드)이 있으면 그 오디오로 재생 — 배속 조절은 피치를 보존해 왜곡 최소화 */
-  if(e && e.audio){
-    let a=document.getElementById("ttsAudio");
-    if(!a){ a=document.createElement("audio"); a.id="ttsAudio"; a.preload="auto"; document.body.appendChild(a); }
-    if(!a.dataset.src || a.dataset.src!==e.audio){ a.dataset.src=e.audio; a.src=e.audio; }
-    a.playbackRate=rate;
-    if("preservesPitch" in a) a.preservesPitch=true;
-    a.onended=()=>{ ttsStop(); };
-    try{ a.currentTime=0; }catch(err){}
-    a.play().catch(()=>{ showToast("오디오 파일 재생 실패 — 웹음성으로 낭독합니다"); __ttsWebSpeak(e, rate); });
-    if(!ttsTimer){ ttsStart = Date.now(); ttsTimer = setInterval(()=>{
-      const el = document.getElementById("ttsElapsed");
-      if(el) el.textContent = fmt(ttsElapsed + (Date.now()-ttsStart)/1000);
-    }, 250); }
-    if(p) p.textContent = "▶ 낭독 중";
-    return;
-  }
-  __ttsWebSpeak(e, rate);
-  if(p) p.textContent = "▶ 낭독 중";
-}
-function __ttsWebSpeak(e, rate){
-  try{
-    speakWithLead(()=>{
-      const u = new SpeechSynthesisUtterance((e.body||"").replace(/\\엔/g,"\n"));
-      u.lang="ko-KR"; u.rate=rate;
-      speechSynthesis.speak(u);
-      if(!ttsTimer){ ttsStart = Date.now(); ttsTimer = setInterval(()=>{
-        const el = document.getElementById("ttsElapsed");
-        if(el) el.textContent = fmt(ttsElapsed + (Date.now()-ttsStart)/1000);
-      }, 250); }
-    });
-  }catch(err){}
-}
-function ttsGradeShow(){ const g=document.getElementById("ttsGradeBtn"); if(g) g.classList.remove("run-hidden"); }
-function ttsStop(){
-  try{ speechSynthesis.cancel(); }catch(e){}
-  const __a=document.getElementById("ttsAudio"); if(__a){ try{ __a.pause(); }catch(err){} }
-  ttsGradeShow();
-  if(ttsTimer){ ttsElapsed += (Date.now()-ttsStart)/1000; clearInterval(ttsTimer); ttsTimer=null; ttsStart=null; }
-  const p = document.getElementById("ttsPlay");
-  if(p) p.textContent = "▶ 낭독 시작";
-  const el = document.getElementById("ttsElapsed");
-  if(el) el.textContent = fmt(ttsElapsed);
-}
-function ttsReset(){
-  ttsStop();
-  ttsElapsed = 0;
-  const el = document.getElementById("ttsElapsed"); if(el) el.textContent = "00:00";
-  const inp = document.getElementById("ttsTyper"); if(inp) inp.value="";
-  const res = document.getElementById("ttsRes"); if(res){ res.style.display="none"; res.innerHTML=""; }
-  const hint = document.getElementById("ttsHint"); if(hint) hint.innerHTML = "정확도 <b>—</b> · 실측 <b>—</b>";
-}
-function ttsFinish(){
-  ttsStop();
-  const e = editorials[ttsIdx];
-  const sec = Math.max(1, Math.round(ttsElapsed));
-  const cpm = Math.round(e.chars / (sec/60));
-  const typed = (document.getElementById("ttsTyper")||{value:""}).value.trim();
-  let acc = null;
-  if(typed){
-    const mT = normMap(e.body), uT = normMap(typed);
-    const tN = mT.t.replace(/\s/g,""), uN = uT.t.replace(/\s/g,"");
-    let same = 0;
-    const n = Math.min(tN.length, uN.length);
-    for(let i=0;i<n;i++) if(tN[i]===uN[i]) same++;
-    acc = Math.round(same/Math.max(tN.length,1)*1000)/10;
-  }
-  const goal = getProfile().goalCpm || 300;
-  const ratio = pct(cpm, goal);
-  let rec = 1;
-  if(cpm>=300) rec = 5; else if(cpm>=270) rec = 4; else if(cpm>=200) rec = 3; else if(cpm>=170) rec = 2;
-  const res = document.getElementById("ttsRes");
-  if(res){
-    res.style.display="flex";
-    res.innerHTML = `
-      <div class="box"><div class="k">소요 시간</div><div class="v">${fmt(sec)}</div></div>
-      <div class="box"><div class="k">실측 속도</div><div class="v">${cpm}<small style="font-size:11px"> 자/분</small></div></div>
-      <div class="box ${ratio>=100?"":"rose"}"><div class="k">목표(${goal}) 대비</div><div class="v">${ratio}%</div></div>
-      <div class="box"><div class="k">추천 실력</div><div class="v" style="font-family:var(--disp);font-size:18px">${LV[rec].name}</div></div>
-      ${acc!=null ? `<div class="box ${acc>=90?"":"rose"}"><div class="k">정확도</div><div class="v">${pct1(acc)}%</div></div>` : ""}`;
-  }
-  const hint = document.getElementById("ttsHint");
-  if(hint) hint.innerHTML = `정확도 <b>${acc==null?"—":pct1(acc)+"%"}</b> · 실측 <b>${cpm} 자/분</b>`;
-  saveSession({
-    no:e.no, title:e.title, src:e.src, lv:e.lv, mode:"tts",
-    acc: acc==null ? 0 : acc, jeong:0, oja:0, tal:0, cheom:0,
-    typed: typed.replace(/\s/g,"").length, tlen:e.chars, sec:sec, cpm:cpm
-  });
-}
 /* ── 사용자 정보 페이지 ─────────────────── */
 function renderUser(){
   const p = getProfile();
@@ -3081,7 +3011,6 @@ document.addEventListener("keydown", ev=>{
     ev.preventDefault();
     const tp = document.getElementById("pageDetail");
     if(tp && tp.classList.contains("show")) gradeAll();
-    else if(document.getElementById("pageTTS").classList.contains("show")) ttsFinish();
     return;
   }
   if(ev.code==="Space"){
@@ -3094,9 +3023,9 @@ document.addEventListener("keydown", ev=>{
   renderHeaderUser();
   renderRail();
   updateFootStat();
+  renderUser();   /* 마이페이지 기재 정보 미리 채우기 (요청 1) */
   const p = getProfile();
   applyProfileLv();
-  loadTts();
 })();
 /* ── 자동집계 완성: 매일 새벽 자동수집된 사설(data/*.json)을 사이트에 자동 반영 ── */
 (async function pullDailyEditorials(){
@@ -3135,9 +3064,8 @@ document.addEventListener("keydown", ev=>{
     /* 해당 유형의 수집 파일이 없으면 이전 유형 목록을 그대로 보여주지 않고 비움 */
     _loadedReadType = READ_TYPE;
     if(typeChanged){
-      editorials.length = 0; cur = 0; ttsIdx = 0;
+      editorials.length = 0; cur = 0;
       renderBoard(); renderRail();
-      const sel = document.getElementById("ttsPick"); if(sel) sel.innerHTML = "";
     }
     return;
   }
@@ -3159,11 +3087,10 @@ document.addEventListener("keydown", ev=>{
   editorials.sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
   editorials.forEach((e,i)=>e.no=i+1);
   editorials.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
-  cur = 0; ttsIdx = 0;
+  cur = 0;
   normalizeEditorials();
   renderBoard(); renderRail();
-  const sel = document.getElementById("ttsPick"); if(sel) sel.innerHTML = "";
-  loadTts(); resetAll(); updateFootStat();
+  resetAll(); updateFootStat();
 })();
 </script>
 </body>
