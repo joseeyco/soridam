@@ -394,6 +394,7 @@ select.inp{font-weight:500}
 .tts-quote{font-family:var(--mono);font-weight:600;font-size:16px;line-height:1.95;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:14px 16px;white-space:pre-wrap;word-break:break-all}
 .tts-quote .mask{color:transparent;text-shadow:0 0 9px rgba(87,76,58,.32);user-select:none}
 .elkey-in{flex:1;min-width:200px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12.5px;background:var(--bg);color:var(--ink)}
+.wchip{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12.5px;cursor:pointer}
 .tts-ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .tts-res{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .tts-res .box{background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:7px;padding:10px 14px;min-width:118px}
@@ -644,6 +645,15 @@ select.inp{font-weight:500}
             <h4>누적 오답 단어 <span>스크립트에 틀린 순서대로 · ● 이번 테스트 / ○ 지난 테스트만</span></h4>
             <div class="aw-list" id="accWrongList"></div>
           </div>
+          <div class="retry" id="wordDrillBox" style="display:none">
+            <h4>틀린단어 연습 <span id="wdInfo"></span></h4>
+            <div class="btn-row">
+              <button class="btn" onclick="startWordDrillAll()">틀린단어 전체연습</button>
+              <button class="btn" onclick="startWordDrillSel()">선택 단어 연습</button>
+              <button class="btn ghost" onclick="toggleWordPick()">단어 선택</button>
+            </div>
+            <div id="wordPickList" style="display:none;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+          </div>
           <div class="retry" id="retryBox" style="display:none">
             <h4>틀린문장 다시치기 <span id="retryInfo"></span></h4>
             <div class="btn-row">
@@ -780,6 +790,17 @@ select.inp{font-weight:500}
       </div>
     </div>
     <div class="chart-card">
+      <h3>취약 글자 연관 단어</h3>
+      <div class="desc">취약 글자가 함께 쓰여 틀린 단어덩어리 — 틀린 횟수 기준으로 공부하세요</div>
+      <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap">
+        <button class="chip" onclick="weakChunkStudy(0)">전체 공부하기</button>
+        <button class="chip" onclick="weakChunkStudy(10)">10회 이상</button>
+        <button class="chip" onclick="weakChunkStudy(5)">5회 이상</button>
+        <button class="chip" onclick="weakChunkStudy(3)">3회 이상</button>
+      </div>
+      <div class="bars" id="weakChunkList"></div>
+    </div>
+    <div class="chart-card">
       <h3>반복 취약 패턴</h3>
       <div class="desc">2회 이상 틀린 글자의 앞·뒤 문맥 — 비슷한 패턴이 반복되는지 확인하세요</div>
       <div id="weakPat"></div>
@@ -790,14 +811,12 @@ select.inp{font-weight:500}
         <div class="bars" id="confChart"></div>
       </div>
     <div class="chart-card">
-      <h3>자주 틀린 단어 (한글)</h3>
-      <div class="desc">단어 행을 클릭하면 아래 단어장에 추가합니다</div>
+      <h3>자주 틀린 단어</h3>
+      <div class="desc">한글·숫자를 합쳐 틀린 횟수순으로 · 단어 클릭 시 단어장에 추가</div>
+      <div class="btn-row" style="margin-bottom:8px">
+        <button class="btn primary" onclick="frequentWordStudy()">▶ 자주틀린단어 연습</button>
+      </div>
       <div class="bars" id="wordChart"></div>
-    </div>
-    <div class="chart-card">
-      <h3>자주 틀린 숫자</h3>
-      <div class="desc">숫자·단위 받아쓰기 취약 항목 — 클릭하면 단어장(숫자)에 추가합니다</div>
-      <div class="bars" id="numChart"></div>
     </div>
       <div id="vocabBox"></div>
     </div>
@@ -1411,6 +1430,7 @@ function toggleRun(){
 }
 /* 채점 결과에서 '테스트 시작' → 초기화 후 처음부터 재테스트 (결과는 누적으로 저장) */
 function startRetest(){
+  drillList=null;
   stopRun(); stopHear();
   retestRound++;
   isRetest=true; inRetry=false; drillMode=false;
@@ -1511,17 +1531,20 @@ function startHearPlayback(text){
 }
 function bestKoVoice(){
   try{
+    /* 한국어 여성 아나운서 톤 고정 — 남성 보이스(InJoon 등)는 항상 배제 */
     const ko=speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang||""));
-    const pref=["Google 한국의","Google 한국어","SunHi","고운","신디","Yuna"];
-    for(const p of pref){ const v=ko.find(x=>(x.name||"").includes(p)); if(v) return v; }
-    return ko[0]||null;
+    const male=/(injoon|남성|male)/i;
+    const fem=ko.filter(v=>!male.test(v.name||""));
+    const pref=["SunHi","Hyunsu","Google 한국의","Google 한국어","Yuna","고운","신디","하늘"];
+    for(const p of pref){ const v=fem.find(x=>(x.name||"").includes(p)); if(v) return v; }
+    return fem[0]||ko[0]||null;
   }catch(e){ return null; }
 }
 /* ElevenLabs TTS — 키가 있으면 자연스러운 음성 사용 (실패 시 브라우저 음성으로 폴백) */
 async function elFetchUrl(text){
   const key=sGet("elKey","")||"";
   if(!key) return null;
-  const r=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+(sGet("elVoice","")||"21m00Tcm4TlvDq8ikWAM"),{
+  const r=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+(sGet("elVoice","")||"21m00Tcm4TlvDq8ikWAM") /* 기본: 여성 아나운서 톤 Rachel */,{
     method:"POST",
     headers:{"xi-api-key":key,"Content-Type":"application/json"},
     body:JSON.stringify({text:text,model_id:"eleven_multilingual_v2",
@@ -1825,10 +1848,14 @@ function marksToHtml(marks, mT, srcText, R){
 /* 문장 단위 분할 (틀린문장 다시치기용) */
 function splitSents(text){
   const out=[]; let buf="";
-  for(const ch of text){
-    buf+=ch;
-    if(/[.!?]/.test(ch)){ out.push(buf); buf=""; }
-    else if(ch==="\n"){ out.push(buf); buf=""; }
+  for(let i=0;i<text.length;i++){
+    const ch=text[i]; buf+=ch;
+    if(ch==="\n"){ out.push(buf); buf=""; continue; }
+    if(!/[.!?]/.test(ch)) continue;
+    /* 소수점(13.2%)은 문장 끝이 아니다 — 숫자 사이의 마침표는 잘라내지 않는다 */
+    const pv=i>0?text[i-1]:"", nx=i+1<text.length?text[i+1]:"";
+    if(ch==="."&&/[0-9]/.test(pv)&&/[0-9]/.test(nx)) continue;
+    out.push(buf); buf="";
   }
   if(buf.trim()) out.push(buf);
   return out.map(s=>s.trim()).filter(Boolean);
@@ -1871,7 +1898,7 @@ function _gradeAllInner(){
   }
   document.getElementById("gNote").textContent =
     `연습타수 ${typedChars}타 · 총글자수 ${targetChars}자 · 실측 ${realCpm}자/분(연습타수÷걸린 시간) · 정확도 = 정자 ÷ (정자+오자+탈자+첨자) × 100`;
-  document.getElementById("grading").classList.add("show");
+  document.getElementById("grading").classList.add("show"); if(typeof showWordDrill==="function") showWordDrill();;
   showTestUI(false);   /* 채점 후 스크립트·테스트창 감춤 → 결과만 노출 */
   document.getElementById("grading").scrollIntoView({behavior:"smooth", block:"nearest"});
   /* ── 틀린문장 다시치기: 전체지문 테스트(보고치기·듣고치기 채점)에서만 노출 ── */
@@ -1966,13 +1993,15 @@ function startRetryFull(){
 /* 한문장 반복치기: 테스트와 완전히 같은 화면(플레이어·진행바·프롬프트·입력창)으로 진행 */
 let drillMode=false;
 function startRetryOne(idx){
+  drillList=null;
   if(!wrongSents.length){ showToast("틀린 문장이 없어요"); return; }
   drillMode=true; inRetry=true; retryIdx=Math.max(0,Math.min(idx||0, wrongSents.length-1));
   loadDrill();
 }
 function loadDrill(){
   stopRun(); stopHear();
-  target = wrongSents[retryIdx] || "";
+  const DL=getDrillList();
+  target = DL[retryIdx] || "";
   revealed=0; elapsedBase=0; firstKeyAt=lastKeyAt=null; testStarted=false;
   const ty=document.getElementById("typer"); if(ty) ty.value="";
   const gr=document.getElementById("grading"); if(gr) gr.classList.remove("show");
@@ -1984,16 +2013,17 @@ function loadDrill(){
   const dr=document.getElementById("drillRow"); if(dr) dr.style.display="flex";
   const pn=document.getElementById("postNav"); if(pn) pn.style.display="none";
   const dp=document.getElementById("drillPos");
-  if(dp) dp.textContent = `한문장 반복치기 ${retryIdx+1} / ${wrongSents.length}`;
+  if(dp) dp.textContent = drillList ? `틀린단어 연습 ${retryIdx+1} / ${DL.length}` : `한문장 반복치기 ${retryIdx+1} / ${wrongSents.length}`;
   window.scrollTo({top:0, behavior:"smooth"});
   showToast(`한문장 반복치기 ${retryIdx+1} / ${wrongSents.length} — 테스트 시작을 누르세요`);
 }
 function drillNext(){
-  if(retryIdx>=wrongSents.length-1){ showToast("마지막 문장입니다"); return; }
+  const DL=getDrillList();
+  if(retryIdx>=DL.length-1){ showToast("마지막입니다"); return; }
   retryIdx++; loadDrill();
 }
 function drillPrev(){
-  if(retryIdx<=0){ showToast("첫 번째 문장입니다"); return; }
+  if(retryIdx<=0){ showToast("첫 번째입니다"); return; }
   retryIdx--; loadDrill();
 }
 let rtText="", rtRevealed=0, rtRunning=false, rtRaf=null, rtT0=0, rtBase=0, rtCd=null, rtCpm=200;
@@ -2067,6 +2097,7 @@ function retryRewind(){
   document.getElementById("retryDiffBox").innerHTML="";
 }
 function startRetry(mode){
+  drillList=null;
   if(!wrongSents.length) return;
   retryMode=mode; retryIdx=0; rtCpm=cpm; buildRetryCpm();
   document.getElementById("retryArea").style.display="flex";
@@ -2101,72 +2132,74 @@ function prevRetry(){
 }
 function retryAgain(){ loadRetry(); }
 let accWrong={}, accRun=0;
+/* v7 덩어리 규칙:
+   1) 마침표(문장 끝)를 건너뛰어 단어를 연결하지 않는다
+   2) 틀린 글자가 속한 덩어리가 3자 이상이면 그 덩어리 하나만 표시
+   3) 3자 미만이면 — 오답이 맨앞 글자: 앞덩어리를 함께, 맨뒤 글자: 뒷덩어리를 함께,
+      그 외: 한 덩어리만 표시 */
+const SENT_END=/(?<![0-9])[.!?]["'"»)]*$/;   /* 숫자 뒤 마침표(소수점)는 문장 끝 아님 */
+function chunksOf(src){
+  const out=[]; let s=-1;
+  for(let i=0;i<=src.length;i++){
+    const sp=i>=src.length||/\s/.test(src[i]);
+    if(!sp&&s<0) s=i;
+    if(sp&&s>=0){ out.push({s,e:i}); s=-1; }
+  }
+  return out;
+}
 function accAddWrong(marks, mT){
   /* 채점 1회 = 한 번의 테스트로 센다 (이번/지난 테스트 구분용) */
   accRun++;
-  /* 덩어리(단어·음절) 단위 집계 — 띄어쓰기로 끊어 한 덩어리를 1건으로 센다 */
-  let buf=[], prevSp=false;
-  const flush=()=>{
-    if(!buf.length) return;
-    let key=""; const typ={o:0,t:0,x:0}, wt={};
-    let t0=Infinity, t1=-Infinity, hasCtx=false;
-    buf.forEach(mk=>{
-      key += mk.c;
-      if(mk.t==="oja"){ typ.o++; if(mk.w) wt[mk.w]=(wt[mk.w]||0)+1; }
-      else if(mk.t==="tal") typ.t++;
-      else typ.x++;
-      if(mk.ti!=null && mk.ti>=0){ hasCtx=true; t0=Math.min(t0,mk.ti); t1=Math.max(t1,mk.ti+1); }
-    });
-    /* 오답을 어절(띄어쓰기 덩어리) 단위 문맥으로 저장: 틀린 글자가 속한 덩어리에
-       인접한 덩어리 하나를 더해 "결정할 때"처럼 두 덩어리로 표시 (요청 3) */
-    let ksInfo=[];
-    if(mT && mT.src && hasCtx){
-      const src=mT.src, oi=mT.oi, oe=mT.oe;
-      const s0 = oi[t0]!=null ? oi[t0] : -1;
-      const s1 = (t1-1>=0 && oe[t1-1]!=null) ? oe[t1-1] : -1;
-      if(s0>=0 && s1>=0){
-        const isSp=c=>/\s/.test(c);
-        /* 틀린 글자들이 속한 덩어리(어절) 범위 */
-        let ws=s0; while(ws>0 && src[ws-1] && !isSp(src[ws-1])) ws--;
-        let we=s1; while(we<src.length && src[we] && !isSp(src[we])) we++;
-        /* 이미 두 덩어리 이상에 걸친 오답이면 그대로, 한 덩어리면 인접 덩어리 하나를 붙인다
-           (뒤 덩어리가 있으면 뒤를, 없으면 앞을 붙임) */
-        const spanWords=(a,b)=>{ let n=0; for(let i=a;i<b;i++){ if(!isSp(src[i]) && (i===a || isSp(src[i-1]))) n++; } return n; };
-        if(spanWords(ws,we)<2){
-          let p=we; while(p<src.length && isSp(src[p])) p++;
-          if(p<src.length){ let q=p; while(q<src.length && !isSp(src[q])) q++; we=q; }
-          else{
-            let q=ws; while(q>0 && isSp(src[q-1])) q--;
-            let r2=q; while(r2>0 && !isSp(src[r2-1])) r2--;
-            if(r2<q) ws=r2;
-          }
-        }
-        const ctx=src.slice(ws,we);
-        if(ctx && ctx.replace(/\s/g,"")){
-          key=ctx;
-          buf.forEach(mk=>{
-            if(mk.ti!=null && mk.ti>=0 && oi[mk.ti]!=null && oi[mk.ti]>=ws && oi[mk.ti]<we && mk.t!=="ok")
-              ksInfo.push({pos:oi[mk.ti]-ws, ch:mk.c, w:mk.w||"", t:mk.t});
-          });
-        }
-      }
-    }
-    key = key.slice(0,120);
-    if(!key){ buf=[]; return; }
-    const e=accWrong[key]||(accWrong[key]={n:0,o:0,t:0,x:0,wt:{},runs:0,lastRun:0,ks:[]});
-    e.n++; e.o+=typ.o; e.t+=typ.t; e.x+=typ.x;
-    if(e.lastRun!==accRun){ e.runs=(e.runs||0)+1; e.lastRun=accRun; }
-    Object.keys(wt).forEach(w=>{ e.wt[w]=(e.wt[w]||0)+wt[w]; });
-    ksInfo.forEach(k=>{ if(!e.ks.some(x=>x.pos===k.pos)) e.ks.push(k); });
-    buf=[];
-  };
+  const src=(mT&&mT.src)||"";
+  const chunks=src?chunksOf(src):[];
+  /* 틀린 글자들을 속한 덩어리별로 모은다 */
+  const byChunk={}; let lastChunk=-1;
   marks.forEach(mk=>{
     if(mk.t==="del") return;
     const bad=(mk.t==="oja"||mk.t==="tal"||mk.t==="cheom");
-    if(bad){ if(prevSp) flush(); buf.push(mk); prevSp=!!mk.sp; }
-    else { flush(); prevSp=!!mk.sp; }
+    if(!bad) return;
+    let pos=null;
+    if(mk.ti!=null && mk.ti>=0 && mT && mT.oi && mT.oi[mk.ti]!=null) pos=mT.oi[mk.ti];
+    let ci=-1;
+    if(pos!=null) ci=chunks.findIndex(c=>pos>=c.s&&pos<c.e);
+    if(ci<0) ci=lastChunk;          /* 위치를 못 정하면 직전 덩어리에 합류 */
+    if(ci<0) return;
+    (byChunk[ci]=byChunk[ci]||[]).push({mk,pos});
+    lastChunk=ci;
   });
-  flush();
+  Object.keys(byChunk).forEach(ci0=>{
+    const ci=+ci0, c=chunks[ci], list=byChunk[ci], W=src.slice(c.s,c.e);
+    const typ={o:0,t:0,x:0}, wt={};
+    list.forEach(x=>{
+      const mk=x.mk;
+      if(mk.t==="oja"){ typ.o++; if(mk.w) wt[mk.w]=(wt[mk.w]||0)+1; }
+      else if(mk.t==="tal") typ.t++;
+      else typ.x++;
+    });
+    /* 덩어리 선택 규칙 적용 */
+    const rel=list.map(x=>x.pos-c.s).filter(p=>p>=0);
+    const maxRel=Math.max.apply(null,rel.concat([0]));
+    const nsLen=W.replace(/\s/g,"").length;
+    const prev=chunks[ci-1], next=chunks[ci+1];
+    const gapP=prev?src.slice(prev.e,c.s):"", gapN=next?src.slice(c.e,next.s):"";
+    const canP=!!(prev&&!SENT_END.test(src.slice(prev.s,prev.e))&&!/[.!?]/.test(gapP)&&gapP.length<=2);
+    const canN=!!(next&&!SENT_END.test(W)&&!/[.!?]/.test(gapN)&&gapN.length<=2);
+    let s=c.s, e=c.e;
+    if(nsLen>=3){ s=c.s; e=c.e; }                       /* 3자 이상 → 한 덩어리만 */
+    else if(rel.length&&rel.some(p=>p===0)&&canP){ s=prev.s; e=c.e; }   /* 맨앞 글자 오답 → 앞덩어리 포함 */
+    else if(maxRel===Math.max(0,W.replace(/\s+$/,"").length-1)&&canN){ s=c.s; e=next.e; } /* 맨뒤 글자 오답 → 뒷덩어리 포함 */
+    else { s=c.s; e=c.e; }
+    const key0=src.slice(s,e).replace(/^\s+|\s+$/g,"");
+    /* ks: 틀린 글자 위치(키 시작점 기준) — 채점표시의 괄호 병기용 */
+    const ksInfo=list.filter(x=>x.pos>=s&&x.pos<e).map(x=>({pos:x.pos-s,ch:x.mk.c,w:x.mk.w||"",t:x.mk.t}));
+    let key=key0.slice(0,120);
+    if(!key) return;
+    const e2=accWrong[key]||(accWrong[key]={n:0,o:0,t:0,x:0,wt:{},runs:0,lastRun:0,ks:[]});
+    e2.n++; e2.o+=typ.o; e2.t+=typ.t; e2.x+=typ.x;
+    if(e2.lastRun!==accRun){ e2.runs=(e2.runs||0)+1; e2.lastRun=accRun; }
+    Object.keys(wt).forEach(w=>{ e2.wt[w]=(e2.wt[w]||0)+wt[w]; });
+    ksInfo.forEach(k=>{ if(!e2.ks.some(x=>x.pos===k.pos)) e2.ks.push(k); });
+  });
   /* 과거 연습기록까지 누적 (localStorage 'accWordsAll') — 단어·음절 덩어리 단위 */
   try{
     const all=sGet("accWordsAll",{});
@@ -2183,6 +2216,62 @@ function accAddWrong(marks, mT){
   }catch(e){}
   renderAccWrong();
 }
+/* ═══ 틀린단어 연습 (채점 결과에서 진입) ═══ */
+let drillList=null;   /* 단어 연습 중이면 이 목록을 친다 — null이면 틀린문장 */
+function getDrillList(){ return drillList||wrongSents; }
+function wordDrillChunks(){
+  return Object.entries(accWrong).filter(([c,e])=>(e.o||0)>0||(e.t||0)>0).map(([c])=>c);
+}
+function showWordDrill(){
+  const box=document.getElementById("wordDrillBox"); if(!box) return;
+  const ws=wordDrillChunks();
+  box.style.display=ws.length?"block":"none";
+  const info=document.getElementById("wdInfo");
+  if(info) info.textContent=ws.length?`틀린 단어 ${ws.length}개`:"";
+  const pl=document.getElementById("wordPickList");
+  if(pl) pl.innerHTML=ws.map((w,i)=>`<label class="wchip"><input type="checkbox" checked value="${i}"> ${esc(w)}</label>`).join("");
+}
+function toggleWordPick(){
+  const p=document.getElementById("wordPickList"); if(!p) return;
+  p.style.display=p.style.display==="none"||!p.style.display?"flex":"none";
+}
+function startWordDrillAll(){
+  const ws=wordDrillChunks(); if(!ws.length){ showToast("틀린 단어가 없어요"); return; }
+  drillList=[ws.join(" ")]; retryIdx=0; drillMode=true; inRetry=true;
+  loadDrill();
+}
+function startWordDrillSel(){
+  const ws=wordDrillChunks(); if(!ws.length){ showToast("틀린 단어가 없어요"); return; }
+  const sel=[...document.querySelectorAll("#wordPickList input:checked")].map(b=>ws[+b.value]).filter(Boolean);
+  if(!sel.length){ showToast("연습할 단어를 선택하세요"); return; }
+  drillList=sel; retryIdx=0; drillMode=true; inRetry=true;
+  loadDrill();
+}
+/* 단어장·자주틀린단어에서 진입하는 단어 공부하기 */
+function studyWords(list,label){
+  if(!list||!list.length){ showToast("연습할 단어가 없습니다"); return; }
+  drillList=list; retryIdx=0; drillMode=true; inRetry=true;
+  goPage("pageList");
+  loadDrill();
+  showToast((label||"단어 연습")+" — 테스트 시작을 누르세요");
+}
+function frequentWordStudy(){
+  const merged={};
+  Object.entries(sGet("words",{})).forEach(([k,v])=>{ merged[k]=(merged[k]||0)+v; });
+  Object.entries(sGet("words_num",{})).forEach(([k,v])=>{ merged[k]=(merged[k]||0)+v; });
+  const ws=Object.keys(merged).sort((a,b)=>merged[b]-merged[a]);
+  if(!ws.length){ showToast("아직 자주 틀린 단어가 없습니다"); return; }
+  studyWords(ws,"자주틀린단어 연습");
+}
+function weakChunkStudy(minN){
+  const weakW=sGet("weak2",{}), allW=sGet("accWordsAll",{});
+  const wch=Object.keys(weakW).sort((a,b)=>(weakW[b].n||0)-(weakW[a].n||0)).slice(0,10);
+  const ws=Object.keys(allW).filter(w=>wch.some(ch=>w.includes(ch))&&(allW[w].n||0)>=minN)
+    .sort((a,b)=>(allW[b].n||0)-(allW[a].n||0));
+  if(!ws.length){ showToast("조건에 맞는 단어가 없습니다"); return; }
+  studyWords(ws, minN?`취약단어 ${minN}회 이상`:"취약단어 전체");
+}
+
 /* 누적오답 문맥 표시: 채점 결과와 마찬가지로 틀린 글자에 내가 쓴 오답을 괄호로 병기 (요청 3) */
 function ctxLabelHtml(ctx, ks){
   const byPos={};
@@ -2538,7 +2627,7 @@ function collectErrors(marks, mT){
   addWeakChars(pairs);
   marks.forEach(mk=>{
     if(mk.t!=="oja" && mk.t!=="tal") return;
-    const w = wordAt(mT, mk.ti);
+    const w = wordAt(mT, mk.ti).replace(/[.!?]+["'"»)]*$/,"");   /* 한덩어리 기준 · 문장부호 제외 */
     if(!w || w.length<2) return;
     if(kindOf(w)==="num") wordsNum[w]=(wordsNum[w]||0)+1;
     else words[w]=(words[w]||0)+1;
@@ -2912,6 +3001,7 @@ function renderStats(){
     const [a,b] = k.split("→");
     const ca = cho(a), cb = cho(b);
     if(!ca || !cb) return;
+    if(ca===cb) return;   /* 동일 자음(ㅇ→ㅇ 등) 혼동은 의미가 없어 제외 */
     const key = ca+"→"+cb;
     choMap[key] = (choMap[key]||0)+conf[k];
   });
@@ -2929,34 +3019,44 @@ function renderStats(){
         </div>`).join("");
     }
   }
-  const words = sGet("words", {});
-  const numWords = sGet("words_num", {});
-  const numChart = document.getElementById("numChart");
-  if(numChart){
-    const tn = topN(numWords, 15);
-    if(!tn.length) numChart.innerHTML = `<div class="empty">아직 틀린 숫자가 없습니다 — 채점할 때 숫자를 틀리면 모입니다</div>`;
+  /* 자주 틀린 단어 — 한글·숫자 통합 (요청 6) */
+  const words = sGet("words", {}), numWords = sGet("words_num", {});
+  const mergedW={};
+  Object.entries(words).forEach(([k2,v2])=>{ mergedW[k2]=(mergedW[k2]||0)+v2; });
+  Object.entries(numWords).forEach(([k2,v2])=>{ mergedW[k2]=(mergedW[k2]||0)+v2; });
+  const wordChart = document.getElementById("wordChart");
+  if(wordChart){
+    const t = topN(mergedW, 15);
+    if(!t.length) wordChart.innerHTML = `<div class="empty">자주 틀린 단어가 없습니다 — 채점하면 모입니다</div>`;
     else{
-      const max = tn[0][1];
-      numChart.innerHTML = tn.map(([k,v])=>`
+      const max = t[0][1];
+      wordChart.innerHTML = t.map(([k2,v2])=>`
         <div class="bar-row">
-          <span class="bar-lbl" data-w="${esc(k)}" onclick="weakWordToVocab(this)" style="font-family:var(--num);width:118px;flex:0 0 118px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;text-decoration:underline dotted">${esc(k)}</span>
-          <span class="bar-track"><i class="bar-fill rose" style="width:${Math.max(4, v/max*100)}%"></i></span>
-          <span class="bar-n">${v}회</span>
+          <span class="bar-lbl" data-w="${esc(k2)}" onclick="weakWordToVocab(this)" style="font-family:var(--mono);width:118px;flex:0 0 118px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;text-decoration:underline dotted">${esc(k2)}</span>
+          <span class="bar-track"><i class="bar-fill" style="width:${Math.max(4, v2/max*100)}%"></i></span>
+          <span class="bar-n">${v2}회</span>
         </div>`).join("");
     }
   }
-  const wordChart = document.getElementById("wordChart");
-  if(wordChart){
-    const t = topN(Object.fromEntries(Object.entries(words).filter(([k])=>kindOf(k)!=="num")), 15);
-    if(!t.length) wordChart.innerHTML = `<div class="empty">자주 틀린 단어가 없습니다</div>`;
+  /* 취약 글자 연관 단어 (요청 3) */
+  const wcl=document.getElementById("weakChunkList");
+  if(wcl){
+    const weakW=sGet("weak2",{}), allW=sGet("accWordsAll",{});
+    const wch=Object.keys(weakW).sort((a,b)=>(weakW[b].n||0)-(weakW[a].n||0)).slice(0,10);
+    const rows=Object.entries(allW)
+      .filter(([w])=>wch.some(ch=>w.includes(ch)))
+      .sort((a,b)=>(b[1].n||0)-(a[1].n||0)).slice(0,20);
+    if(!rows.length) wcl.innerHTML=`<div class="empty">아직 데이터가 없습니다 — 연습이 쌓이면 취약 글자가 포함된 단어가 표시됩니다</div>`;
     else{
-      const max = t[0][1];
-      wordChart.innerHTML = t.map(([k,v])=>`
-        <div class="bar-row">
-          <span class="bar-lbl" data-w="${esc(k)}" onclick="weakWordToVocab(this)" style="font-family:var(--mono);width:118px;flex:0 0 118px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;text-decoration:underline dotted">${esc(k)}</span>
-          <span class="bar-track"><i class="bar-fill" style="width:${Math.max(4, v/max*100)}%"></i></span>
-          <span class="bar-n">${v}회</span>
-        </div>`).join("");
+      const maxN=rows[0][1].n||1;
+      wcl.innerHTML=rows.map(([w,e])=>{
+        const inc=wch.filter(ch=>w.includes(ch)).join(",");
+        return `<div class="bar-row">
+          <span class="bar-lbl" style="width:118px;flex:0 0 118px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(w)}</span>
+          <span class="bar-track"><i class="bar-fill blue" style="width:${Math.max(4,(e.n||0)/maxN*100)}%"></i></span>
+          <span class="bar-n">${e.n||0}회 · ${esc(inc)}</span>
+        </div>`;
+      }).join("");
     }
   }
 }
