@@ -466,7 +466,7 @@ def bing_items(domain):
 NOISE_CONTAINER = re.compile(
     r"(?:^|[-_\s])(?:rank|rank_box|ranking|rank_list|article_rank|tab_content|most_view|mostview|"
     r"most_read|best|bestnews|popular|hot|hotnews|related|relate|recommend|issue|keyword|"
-    r"card_list|news_list|list_news|headline|article_list|sub_article|reporter_list|"
+    r"card_list|news_list|list_news|headline|article_list|sub_article|reporter_list|digital_plus|sub_view\d*|article_view_bottom|"
     r"newsletter|subscribe)(?:$|[-_\s\d])", re.I)
 TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>")
 A_HREF = re.compile(r"<a\b[^>]*?href=[\"']([^\"']+)[\"']", re.I)
@@ -579,6 +579,7 @@ MARKERS = {  # 신문사별 본문 컨테이너(id/class) 패턴 — 없으면 G
     "mk.co.kr": re.compile(r"news_cnt_detail_wrap|art_body|plain_txt|txt_article", re.I),  # v6.2: 마크업 개편 반영(itemprop 본문 컨테이너)
     "hankyung.com": re.compile(r"news-view|article-body", re.I),
     "segye.com": re.compile(r"article_body|articlebody", re.I),
+    "imaeil.com": re.compile(r"articlebody", re.I),  # v6.3: #articlebody(실본문)만 — 바깥 article_view 래퍼에는 특집·하단 위젯이 함께 포함됨
 }
 
 SKIP_TAGS = {"script", "style", "noscript", "figure", "figcaption", "aside", "nav", "button",
