@@ -184,11 +184,11 @@ table.board td.date{width:105px;text-align:center;font-family:var(--num);color:v
 .prompt .pwrap{height:100%;overflow:auto;scrollbar-width:none;-ms-overflow-style:none}
 .prompt .pwrap::-webkit-scrollbar{display:none;width:0;height:0}
 .prompt .pflow{white-space:pre-wrap;word-break:break-all}
-.prompt .shown{color:var(--ink)}
+.prompt .shown{color:#83868B}
 .prompt .cursor{background:var(--brand);color:#fff;border-radius:2px}
 .prompt .cd{height:100%;display:flex;align-items:center;justify-content:center;font-family:var(--script);font-size:20px;font-weight:600;letter-spacing:.6px;color:var(--brand)}
 .prompt .up{color:transparent;text-shadow:0 0 8px rgba(92,96,104,.32);user-select:none}
-.prompt .ab-hi{color:#7A6577}
+.prompt .ab-hi{color:#7A6577;background-image:linear-gradient(#8B7688,#8B7688);background-repeat:no-repeat;background-size:calc(100% - 5px) 1px;background-position:50% 100%}
 .prompt.dimline{opacity:.35}
 .player{display:flex;align-items:center;gap:12px;background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:7px;padding:10px 14px;flex-wrap:wrap}
 .pctrl{width:40px;height:40px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;flex:0 0 40px}
@@ -1377,7 +1377,7 @@ function ensureAbbrRanges(){
       if(!m[0]) continue;
       const st=m.index, en=m.index+m[0].length;
       const last=mg[mg.length-1];
-      if(last && st<=last[1]) last[1]=Math.max(last[1],en);
+      if(last && st<last[1]) last[1]=Math.max(last[1],en);
       else mg.push([st,en]);
     }
     abbrRanges=mg;
