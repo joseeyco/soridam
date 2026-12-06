@@ -34,7 +34,7 @@ jobs:
           if [ -z "$ELEVENLABS_KEY" ]; then
             echo "ELEVENLABS_KEY 시크릿 미등록 — 오디오 생성 건너뜀"
           else
-            python gen_speech_audio.py || echo "오디오 생성 실패 — 다음 실행에서 재시도"
+            python make_hear_audio.py || echo "오디오 생성 실패 — 다음 실행에서 재시도"
           fi
 
       - name: 결과 커밋
