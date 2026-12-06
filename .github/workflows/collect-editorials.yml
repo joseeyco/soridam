@@ -24,7 +24,7 @@ jobs:
           python-version: '3.12'
 
       - name: 의존성 설치
-        run: pip install hanja -q
+        run: pip install hanja google-auth requests -q
 
       # 사설은 10편 미만이면 exit 1로 실패한다 → 러너 네트워크 흔들림 대비 최대 3회 재시도
       - name: 사설 수집 실행 (실패 시 최대 3회 자동 재시도)
@@ -49,6 +49,22 @@ jobs:
           python collect_reads.py || echo "논설체 수집 실패 — 계속 진행"
           python collect_speech.py || echo "연설체 후보 없음 — 스킵"
           python renumber.py
+
+      - name: 고품질 낭독 오디오 생성 (Google Chirp 3 HD · 월 100만 자 무료)
+        if: always()
+        env:
+          GOOGLE_TTS_SA: ${{ secrets.GOOGLE_TTS_SA }}
+          TTS_VOICE: ko-KR-Chirp3-HD-Aoede
+          AUDIO_BITRATE: '16k'
+          TTS_RATE: '1.0'
+        run: |
+          if [ -z "$GOOGLE_TTS_SA" ]; then
+            echo "GOOGLE_TTS_SA 시크릿 미등록 — Chirp 낭독 생성 건너뜀"
+          else
+            printf '%s' "$GOOGLE_TTS_SA" > /tmp/tts-sa.json
+            export GOOGLE_APPLICATION_CREDENTIALS=/tmp/tts-sa.json
+            python make_chirp_audio.py --keep-days 90 --max-chars 40000 || echo "Chirp 생성 실패 — 다음 실행에서 재시도"
+          fi
 
       - name: 연설체 아나운서 낭독 오디오 생성 (하루 1편)
         if: always()
