@@ -23,7 +23,7 @@ jobs:
       GCP_TTS_SA_EMAIL: ${{ secrets.GCP_TTS_SA_EMAIL }}
       GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}    # API 키 방식 (간단)
       GOOGLE_TTS_SA: ${{ secrets.GOOGLE_TTS_SA }}              # 서비스 계정 JSON (정책 허용 시)
-      TTS_VOICE: ko-KR-Chirp3-HD-Aoede
+      TTS_VOICE: 'auto'          # auto = 실제 존재하는 ko-KR Chirp3 보이스를 API에서 자동 선택
       AUDIO_BITRATE: '16k'
       TTS_RATE: '1.0'
     steps:
@@ -82,7 +82,7 @@ jobs:
             echo "Google 인증 시크릿 미등록 — Chirp 낭독 생성 건너뜀"
             exit 0
           fi
-          python make_chirp_audio.py --keep-days 90 --max-chars 40000 || echo "Chirp 생성 실패 — 다음 실행에서 재시도"
+          python make_chirp_audio.py --keep-days 90 --max-chars 40000 || echo "::warning::Chirp 생성 실패 — 다음 실행에서 재시도"
 
       - name: 결과 커밋 (부분 수집분도 남긴다)
         if: always()
