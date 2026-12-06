@@ -16,7 +16,9 @@
   --keep-days(기본 90일) 지난 파일은 자동 삭제 → 3개월 보관
 
 ■ 실행 예
-  GOOGLE_APPLICATION_CREDENTIALS=/path/sa.json python make_chirp_audio.py
+  GOOGLE_TTS_API_KEY=... python make_chirp_audio.py      # API 키 방식
+  GOOGLE_APPLICATION_CREDENTIALS=/path/sa.json python ... # 서비스 계정 JSON
+  python make_chirp_audio.py                              # ADC/WIF (GitHub Actions 권장)
   python make_chirp_audio.py --dry-run          # 네트워크 없이 대상만 확인
   python make_chirp_audio.py --list-voices      # ko-KR 보이스 목록 확인
 """
@@ -36,24 +38,42 @@ SAMPLE_RATE = 24000
 
 
 # ────────────────────────── Google 인증·호출 ──────────────────────────
+# 인증 3가지 — 우선순위: API 키 > 서비스 계정 JSON > ADC(WIF 포함)
+API_KEY = os.environ.get("GOOGLE_TTS_API_KEY", "").strip()
+_KEY_MODE = bool(API_KEY)
+
+
 def access_token():
+    """OAuth 액세스 토큰을 만든다 (API 키 모드에서는 쓰지 않음)."""
     sa = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "")
-    if not sa or not os.path.exists(sa):
-        raise SystemExit("GOOGLE_APPLICATION_CREDENTIALS 가 없습니다 — 서비스 계정 JSON 경로를 지정하세요")
-    from google.oauth2 import service_account
-    import google.auth.transport.requests as tr
-    creds = service_account.Credentials.from_service_account_file(sa, scopes=[SCOPE])
+    import google.auth, google.auth.transport.requests as tr
+    try:
+        if sa and os.path.exists(sa):
+            # 서비스 계정 키(type=service_account)와
+            # Workload Identity Federation(type=external_account)을 모두 처리
+            creds, _ = google.auth.load_credentials_from_file(sa, scopes=[SCOPE])
+        else:
+            creds, _ = google.auth.default(scopes=[SCOPE])
+    except Exception as e:
+        raise SystemExit(f"인증 정보를 찾지 못했습니다 — GOOGLE_TTS_API_KEY 또는 GOOGLE_APPLICATION_CREDENTIALS 를 설정하세요 ({e})")
     creds.refresh(tr.Request())
     return creds.token
 
 
 def api(url, token, payload=None):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    req = urllib.request.Request(url, data=data, method="POST" if data else "GET",
-                                 headers={"Authorization": f"Bearer {token}",
-                                          "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read())
+    headers = {"Content-Type": "application/json"}
+    if _KEY_MODE:
+        url = f"{url}{'&' if '?' in url else '?'}key={API_KEY}"
+    else:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, method="POST" if data else "GET", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        detail = e.read()[:400].decode("utf-8", "ignore")
+        raise urllib.error.HTTPError(e.url, e.code, f"{e.reason} | {detail}", e.headers, None)
 
 
 def list_voices(token):
@@ -193,8 +213,17 @@ def main():
         except Exception:
             man = {}
 
+    token_holder = {"t": ""}
+
+    def tk():
+        if _KEY_MODE:
+            return ""
+        if not token_holder["t"]:
+            token_holder["t"] = access_token()
+        return token_holder["t"]
+
     if a.list_voices:
-        for v in list_voices(access_token()):
+        for v in list_voices(tk()):
             print(v.get("name"), "|", v.get("ssmlGender"))
         return
 
@@ -213,8 +242,8 @@ def main():
         print(f"예상 재생시간 {est_s/60:.1f}분 · 예상 용량 {est_s*int(BITRATE.rstrip('k'))*1000/8/1024/1024:.1f}MB")
         return
 
-    token = access_token()
     voice = VOICE
+    print(f"인증 방식: {'API 키' if _KEY_MODE else '서비스 계정/ADC'}")
 
     done = 0
     used = 0
@@ -224,7 +253,7 @@ def main():
             break
         out = f"{BASE}/{it['key']}.opus"
         try:
-            wavs = [synth_wav(token, voice, c) for c in split_text(it["body"])]
+            wavs = [synth_wav(tk(), voice, c) for c in split_text(it["body"])]
             used += len(it["body"])
             if encode_opus(wavs, out, BITRATE):
                 man[it["key"]] = out
