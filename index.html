@@ -182,6 +182,7 @@ table.board td.date{width:105px;text-align:center;font-family:var(--num);color:v
 .prompt .cursor{background:var(--brand);color:#fff;border-radius:2px}
 .prompt .cd{height:100%;display:flex;align-items:center;justify-content:center;font-family:var(--script);font-size:20px;font-weight:600;letter-spacing:.6px;color:var(--brand)}
 .prompt .up{color:transparent;text-shadow:0 0 8px rgba(92,96,104,.32);user-select:none}
+.prompt .ab-hi{color:#3D6B4F;background:rgba(93,124,104,.13);border-radius:2px}
 .prompt.dimline{opacity:.35}
 .player{display:flex;align-items:center;gap:12px;background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:7px;padding:10px 14px;flex-wrap:wrap}
 .pctrl{width:40px;height:40px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;flex:0 0 40px}
@@ -535,6 +536,7 @@ select.inp{font-weight:500}
           <button id="tabHear" onclick="switchTab('hear')">듣고치기</button>
         </div>
         <div class="set-row compact">
+          <button class="chip" id="chipAbbr" onclick="toggleAbbrHi()" title="보고치기 스크립트에서 약어로 칠 수 있는 부분을 색으로 구분합니다">약어공부</button>
           <label class="sel-lbl">실력
             <select id="lvSel" onchange="setLv(+this.value)">
               <option value="1">초급</option><option value="2">초중급</option><option value="3">중급</option><option value="4">중고급</option><option value="5">고급</option>
@@ -558,16 +560,6 @@ select.inp{font-weight:500}
           </label>
           </span>
           <span id="hearOnly" class="hear-only" style="display:none">
-          <label class="sel-lbl">연습 난이도(기본 구성)
-            <select id="hearLevelSel" onchange="setHearLevel(this.value)">
-              <option value="1">초급 — 느린 학습 (기본 0.80배)</option>
-              <option value="2" selected>중급 — 표준 (기본 1.00배)</option>
-              <option value="3">고급 — 속도 훈련 (기본 1.25배)</option>
-            </select>
-          </label>
-          <label class="sel-lbl">듣기 목소리(여성 아나운서톤)
-            <select id="hearVoiceSel" onchange="setHearVoice(this.value)"></select>
-          </label>
           <label class="sel-lbl">듣기 배속(속도 연동)
             <b id="hearRateVal" style="font-family:var(--num);font-size:12.5px;color:var(--brand)">0.70배</b>
           </label>
@@ -1273,6 +1265,59 @@ function __boundaryKeep(box, shown, up){
   ghost.remove();
   return Math.max(0, Math.min(keep, up.length));
 }
+/* ── 약어공부 하이라이트: 보고치기 스크립트에서 약어 원문 색 구분 ──
+   규칙: 원문에 한글이 있으면 매칭(기호는 그대로 노출) · *은 띄어쓰기 표시라 매칭에서 제외 · 한글 없는 기호·숫자 원문은 배제 */
+let abbrHi=(function(){ try{ return localStorage.getItem("abbrHi")==="1"; }catch(e){ return false; } })();
+let abbrRanges=null, abbrRangesFor=null;
+function abbrEscRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
+function abbrKeys(){
+  const out=[], seen=new Set();
+  (typeof getAbbr==="function"?getAbbr():[]).forEach(p=>{
+    const v=String((p&&p[1])||"");
+    if(!v || !/[가-힣]/.test(v)) return;   /* 한글 없는 기호·숫자(*, ,,000, -, 1 등) 배제 */
+    const k=v.replace(/\*/g,"");           /* *은 띄어쓰기 — 매칭에서 뺀다 */
+    if(!k||seen.has(k)) return;
+    seen.add(k); out.push(k);
+  });
+  return out.sort((a,b)=>b.length-a.length);   /* 최장 일치 우선 */
+}
+function ensureAbbrRanges(){
+  if(abbrRangesFor===target && abbrRanges) return;
+  abbrRangesFor=target; abbrRanges=null;
+  const keys=abbrKeys(); if(!keys.length) return;
+  try{
+    const re=new RegExp(keys.map(abbrEscRe).join("|"),"g");
+    const mg=[];
+    for(const m of target.matchAll(re)){
+      if(!m[0]) continue;
+      const last=mg[mg.length-1];
+      if(last && last[1]===m.index) last[1]=m.index+m[0].length;   /* 붙은 구간 병합 */
+      else mg.push([m.index, m.index+m[0].length]);
+    }
+    abbrRanges=mg;
+  }catch(e){ abbrRanges=null; }
+}
+function abbrWrapHtml(text){
+  let html="", pos=0;
+  for(const r of abbrRanges){
+    if(r[1]<=0 || r[0]>=text.length) continue;
+    const cs=Math.max(0,r[0]), ce=Math.min(text.length,r[1]);
+    if(ce<=cs) continue;
+    if(cs>pos) html+=esc(text.slice(pos,cs));
+    html+='<span class="ab-hi">'+esc(text.slice(cs,ce))+'</span>';
+    pos=ce;
+  }
+  if(pos<text.length) html+=esc(text.slice(pos));
+  return html;
+}
+function toggleAbbrHi(){
+  abbrHi=!abbrHi;
+  try{ localStorage.setItem("abbrHi", abbrHi?"1":"0"); }catch(e){}
+  const b=document.getElementById("chipAbbr"); if(b) b.classList.toggle("on",abbrHi);
+  if(abbrHi){ ensureAbbrRanges(); showToast("약어로 칠 수 있는 부분을 색으로 표시합니다 — 색 없는 부분은 단타"); }
+  if(curTab==="see") renderPrompt();
+}
+(function(){ const b=document.getElementById("chipAbbr"); if(b) b.classList.toggle("on",abbrHi); })();
 function renderPrompt(){
   const box=document.getElementById("promptBox");
   if(!box) return;
@@ -1280,7 +1325,9 @@ function renderPrompt(){
   const shown=target.slice(0,revealed);
   let up=target.slice(revealed);
   if(up){ const keep=__boundaryKeep(box, shown, up); up=up.slice(0,keep).replace(/\s+$/,""); }
-  box.innerHTML=`<div class="pwrap"><div class="pflow"><span class="shown">${esc(shown)}</span>`+
+  let useHi=false;
+  if(abbrHi){ ensureAbbrRanges(); useHi=!!(abbrRanges&&abbrRanges.length); }
+  box.innerHTML=`<div class="pwrap"><div class="pflow"><span class="shown">${useHi?abbrWrapHtml(shown):esc(shown)}</span>`+
                 `${up?`<span class="up">${esc(up)}</span>`:""}</div></div>`;
   const pw=box.querySelector(".pwrap");
   box.style.overflow="hidden";
@@ -1499,53 +1546,28 @@ function hearSpeedFile(ed){
   return typeof v==="string" ? v : "";
 }
 /* 듣기 배속은 속도(자/분) 선택과 자동 연동 — 300자/분 = 1.00배 기준 (요청 7) */
-/* 실력별 3단계 기본 구성(초급 0.80 / 중급 1.00 / 고급 1.25) × 속도 선택 시 자동배속 조정 */
-const HEAR_LEVEL_RATE={1:0.80, 2:1.00, 3:1.25};
-let hearLevel = +(function(){ try{ return localStorage.getItem("hearLevel")||2; }catch(e){ return 2; } })();
-let hearVoiceName = (function(){ try{ return localStorage.getItem("hearVoiceName")||""; }catch(e){ return ""; } })();
-const HEAR_FEMALE_HINT=/(여자|여성|female|SunHi|Sun-Hi|Kyomi|Heami|Yuna|Claire|Hyunsu|GaYeon|NaYeon|MiSun|Cally|Google 한국어)/i;
+const HEAR_FEMALE_HINT=/(여자|여성|female|SunHi|Sun-Hi|Kyomi|Heami|Yuna|Claire|Hyunsu|GaYeon|NaYeon|MiSun|Cally)/i;
+const HEAR_GOOGLE_HINT=/google/i;
 function hearRateNow(){
   const base=(typeof cpm==="number"?cpm:110)/300;
-  return Math.min(1.6, Math.max(0.5, base*(HEAR_LEVEL_RATE[hearLevel]||1)));
+  return Math.min(1.6, Math.max(0.5, base));
 }
 function updateHearRateUi(){
   const b=document.getElementById("hearRateVal");
   if(b) b.textContent=hearRateNow().toFixed(2)+"배";
-  const lv=document.getElementById("hearLevelSel");
-  if(lv && lv.value!=String(hearLevel)) lv.value=String(hearLevel);
 }
-function setHearLevel(v){
-  const n=+v; if(n>=1&&n<=3) hearLevel=n;
-  try{ localStorage.setItem("hearLevel",String(hearLevel)); }catch(e){}
-  updateHearRateUi();
-}
-function setHearVoice(n){ hearVoiceName=n; try{ localStorage.setItem("hearVoiceName",n); }catch(e){} }
+/* 브라우저에 설치된 한국어 음성 중 가장 자연스러운 것을 자동 선택 — 선택 UI는 없음(요청 2) */
 function getHearVoice(){
   try{
+    if(!("speechSynthesis" in window)) return null;
     const ko=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().indexOf("ko")===0);
     if(!ko.length) return null;
-    return ko.find(x=>x.name===hearVoiceName) || ko.find(x=>HEAR_FEMALE_HINT.test(x.name)) || ko[0];
+    return ko.find(x=>HEAR_GOOGLE_HINT.test(x.name)&&HEAR_FEMALE_HINT.test(x.name))
+        || ko.find(x=>HEAR_GOOGLE_HINT.test(x.name))
+        || ko.find(x=>HEAR_FEMALE_HINT.test(x.name)) || ko[0];
   }catch(e){ return null; }
 }
-function refreshHearVoiceSel(){
-  const sel=document.getElementById("hearVoiceSel");
-  if(!sel || !("speechSynthesis" in window)) return;
-  const ko=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().indexOf("ko")===0);
-  if(!ko.length){ sel.innerHTML='<option value="">기본(한국어)</option>'; return; }
-  sel.innerHTML=ko.map(function(v){
-    const fem=HEAR_FEMALE_HINT.test(v.name);
-    return '<option value="'+v.name.replace(/"/g,"&quot;")+'">'+v.name+(fem?" (여성)":"")+"</option>";
-  }).join("");
-  if(!ko.some(function(v){ return v.name===hearVoiceName; })){
-    const pick=ko.find(function(v){ return HEAR_FEMALE_HINT.test(v.name); });
-    if(pick) hearVoiceName=pick.name;
-  }
-  sel.value=hearVoiceName||ko[0].name;
-}
-function syncHearRateUi(){ updateHearRateUi(); refreshHearVoiceSel(); loadHearBank(); }
-if(typeof window!=="undefined" && "speechSynthesis" in window){
-  try{ speechSynthesis.onvoiceschanged=refreshHearVoiceSel; }catch(e){}
-}
+function syncHearRateUi(){ updateHearRateUi(); loadHearBank(); }
 function hearAudioEl(){
   if(!hearAudio){ hearAudio=document.createElement("audio"); hearAudio.preload="auto"; hearAudio.style.display="none"; document.body.appendChild(hearAudio); }
   return hearAudio;
@@ -1556,7 +1578,6 @@ function loopSegment(){
 }
 function toggleHear(){
   if(playing || hCdTimer){ stopHear(); return; }
-  refreshHearVoiceSel();   /* 목소리 목록 갱신 (브라우저 비동기 로딩 대응) */
   startHearPlayback();     /* 카운트다운 없이 즉시 재생 */
 }
 function startHearPlayback(text){
@@ -1598,6 +1619,30 @@ function startHearPlayback(text){
     if(e2) e2.textContent = fmt(el);
   }, 250);
 }
+/* TTS 자연스러움 보정(요청 3): 문장 단위로 끊어 읽어 억양이 문장마다 자연스럽게 리셋되고,
+   문장·쉼표 뒤에 짧은 숨을 준다 — 한 덩어리 통째로 읽던 기계적 이어읽기를 없앤다 */
+function speechChunks(body){
+  const out=[];
+  String(body||"").replace(/\\엔/g,"\n").split(/\n+/).forEach(par=>{
+    const s=par.trim(); if(!s) return;
+    const sents=[]; let cur="";
+    for(const ch of s){ cur+=ch; if(/[.!?]/.test(ch)){ sents.push(cur); cur=""; } }
+    if(cur.trim()) sents.push(cur);
+    sents.forEach(sn0=>{
+      const sn=sn0.trim(); if(!sn) return;
+      if(sn.length<=55){ out.push({t:sn,pause:260}); return; }
+      const parts=sn.split(/(?<=[,;:·])/);
+      let acc="";
+      parts.forEach(p=>{
+        acc+=p;
+        if(acc.length>=40){ out.push({t:acc.trim(),pause:130}); acc=""; }
+      });
+      if(acc.trim()) out.push({t:acc.trim(),pause:260});
+    });
+  });
+  if(!out.length) out.push({t:String(body||""),pause:0});
+  return out;
+}
 function startHearTTS(body, fallbackMsg){
   const bar = document.getElementById("hbar");
   const rate = hearRateNow();
@@ -1611,27 +1656,37 @@ function startHearTTS(body, fallbackMsg){
     const hr = document.getElementById("hRemain");
     if(hr){ hr.textContent = fmt(totalS-seg); hr.classList.toggle("warn", totalS-seg < 60); }
   }, 100);
-  try{
-    const u = new SpeechSynthesisUtterance(body);
-    u.lang = "ko-KR"; u.rate = rate; u.pitch = 1;
-    const hv = getHearVoice(); if(hv){ try{ u.voice = hv; }catch(e){} }   /* 여성 아나운서톤 목소리 적용 */
-    u.onend = ()=>{
+  const chunks = speechChunks(body);
+  const isLoop = (body===target);
+  let ci = 0;
+  const speakNext = ()=>{
+    if(!playing) return;
+    if(ci>=chunks.length){
       clearInterval(window.__hbTts);
-      if(!playing) return;
       if(bar) bar.style.width = "100%";
-      if(loopOne && body===target){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); }, 300); }
+      if(loopOne && isLoop){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); }, 300); }
       else stopHear();
-    };
-    u.onerror = ()=>{
+      return;
+    }
+    const c = chunks[ci++];
+    try{
+      const u = new SpeechSynthesisUtterance(c.t);
+      u.lang = "ko-KR"; u.rate = rate; u.pitch = 1; u.volume = 1;
+      const hv = getHearVoice(); if(hv){ try{ u.voice = hv; }catch(e){} }   /* 가장 자연스러운 한국어 음성 자동 선택 */
+      u.onend = ()=>{ if(!playing) return; setTimeout(speakNext, c.pause||0); };
+      u.onerror = ()=>{
+        clearInterval(window.__hbTts);
+        showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
+        if(playing) stopHear();
+      };
+      speechSynthesis.speak(u);
+    }catch(e){
       clearInterval(window.__hbTts);
-      showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
+      showToast("이 브라우저는 음성 재생을 지원하지 않습니다");
       if(playing) stopHear();
-    };
-    try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); }
-  }catch(e){
-    showToast("이 브라우저는 음성 재생을 지원하지 않습니다");
-    if(playing) stopHear();
-  }
+    }
+  };
+  speakNext();
 }
 function stopHear(){
   playing = false;
@@ -3119,6 +3174,7 @@ function getAbbr(){ const v=sGet(ABBR_KEY,null); return (Array.isArray(v)&&v.len
 function resetAbbrDefault(){
   const a=sAll(); delete a[ABBR_KEY]; delete a[ABBR_META];
   try{ localStorage.setItem(SKEY, JSON.stringify(a)); }catch(e){}
+  abbrRangesFor=null;
   renderAbbrPage();
   showToast("기본 약어(소리자바약어.xlsx 공유본)로 복원했습니다");
 }
@@ -3181,6 +3237,7 @@ function uploadAbbrFile(input){
 }
 function setAbbrData(pairs, name){
   sSet(ABBR_KEY, pairs);
+  abbrRangesFor=null;
   sSet(ABBR_META, {name:name||"", n:pairs.length, at:Date.now()});
   renderAbbrPage();
   showToast("약어 "+pairs.length+"쌍을 불러왔습니다 — 앞으로 이 파일이 기본값으로 사용됩니다");
@@ -3387,6 +3444,7 @@ document.addEventListener("keydown", ev=>{
   resetAll(); updateFootStat();
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
