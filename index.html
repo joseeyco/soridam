@@ -1628,6 +1628,8 @@ function setHearBtn(on){
 }
 /* ── 자수/분별 아나운서 음성 뱅크 (연설체 듣고치기와 같은 목소리) ── */
 const HEAR_TIERS=[0.70,0.85,1.00,1.15,1.30];
+/* 아나운서 톤: 피치를 약간 낮춰 안정감 있게 (1.00=원음, 0.96≈-4%) */
+const HEAR_PITCH=0.96;
 let hearBank=null, hearBankLoading=false;
 function tierOf(rate){
   let best=HEAR_TIERS[0], d=9;
@@ -1782,7 +1784,7 @@ function startHearTTS(body, fallbackMsg){
     const c = chunks[ci++];
     try{
       const u = new SpeechSynthesisUtterance(c.t);
-      u.lang = "ko-KR"; u.rate = rate; u.pitch = 1; u.volume = 1;
+      u.lang = "ko-KR"; u.rate = rate; u.pitch = HEAR_PITCH; u.volume = 1;
       const hv = getHearVoice(); if(hv){ try{ u.voice = hv; }catch(e){} }   /* 가장 자연스러운 한국어 음성 자동 선택 */
       u.onend = ()=>{ if(!playing) return; setTimeout(speakNext, c.pause||0); };
       u.onerror = ()=>{
@@ -3006,7 +3008,7 @@ function speakVocabWord(w, times){
     const n=Math.max(1, times||1);
     const say=(left)=>{
       const u=new SpeechSynthesisUtterance(w);
-      u.lang="ko-KR"; u.rate=0.55; u.pitch=1;
+      u.lang="ko-KR"; u.rate=0.55; u.pitch=HEAR_PITCH;
       const hv=getHearVoice(); if(hv){ try{ u.voice=hv; }catch(e){} }   /* 단어장 낭독도 동일 목소리 적용 */
       u.onend=()=>{ if(left>1) setTimeout(()=>say(left-1), 700); };
       u.onerror=()=>{ if(left>1) setTimeout(()=>say(left-1), 700); };
@@ -3813,6 +3815,7 @@ document.addEventListener("keydown", ev=>{
   resetAll(); updateFootStat();
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
