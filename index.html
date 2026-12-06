@@ -114,6 +114,9 @@ table.board td.date{width:105px;text-align:center;font-family:var(--num);color:v
 /* ── 상세 ─────────────────── */
 .breadcrumb{font-size:12.5px;color:var(--ink-soft);margin-bottom:12px}
 .breadcrumb b{color:var(--ink)}
+.breadcrumb a{color:var(--ink-soft);text-decoration:none;border-bottom:1px solid transparent}
+.breadcrumb a:hover{color:var(--brand);border-bottom-color:var(--brand)}
+.breadcrumb .bc-sep{color:var(--line-strong);margin:0 4px}
 .art-head{position:relative;background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px 22px 15px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .list-pop{position:absolute;top:calc(100% - 6px);left:16px;right:16px;z-index:50;background:#fff;border:1px solid var(--line-strong);border-radius:8px;box-shadow:0 8px 24px rgba(92,96,104,.13);padding:4px 8px;display:block;max-height:340px;overflow:auto}
 .list-pop button{display:flex;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 10px;font-size:13.5px;color:var(--ink-mid);cursor:pointer;align-items:baseline;font-weight:400}
@@ -138,7 +141,10 @@ table.board td.date{width:105px;text-align:center;font-family:var(--num);color:v
 .settings h2::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--brand)}
 .set-row.compact{display:flex;align-items:center;gap:16px 22px;flex-wrap:wrap}
 .set-row.compact>.sel-lbl{flex:0 0 auto}
-.head-tabs{margin-bottom:10px;display:flex;gap:8px}
+.head-tabs{margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.head-tabs .tab-chip{padding:8px 16px;font-size:13px;font-family:var(--disp);font-weight:500;border-radius:6px;margin-left:2px;background:transparent;border:1.5px solid transparent;color:var(--ink-mid)}
+.head-tabs .tab-chip:hover{border-color:var(--brand-line);color:var(--ink)}
+.head-tabs .tab-chip.on{background:transparent;border-color:var(--brand);color:var(--brand)}
 .see-only,.hear-only{display:inline-flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px 20px;flex:0 0 auto}
 .set-row.compact{gap:12px 18px}
 .sel-lbl{white-space:nowrap}
@@ -182,7 +188,7 @@ table.board td.date{width:105px;text-align:center;font-family:var(--num);color:v
 .prompt .cursor{background:var(--brand);color:#fff;border-radius:2px}
 .prompt .cd{height:100%;display:flex;align-items:center;justify-content:center;font-family:var(--script);font-size:20px;font-weight:600;letter-spacing:.6px;color:var(--brand)}
 .prompt .up{color:transparent;text-shadow:0 0 8px rgba(92,96,104,.32);user-select:none}
-.prompt .ab-hi{color:#3D6B4F;background:rgba(93,124,104,.13);border-radius:2px}
+.prompt .ab-hi{color:#7A6577}
 .prompt.dimline{opacity:.35}
 .player{display:flex;align-items:center;gap:12px;background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:7px;padding:10px 14px;flex-wrap:wrap}
 .pctrl{width:40px;height:40px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;flex:0 0 40px}
@@ -281,7 +287,7 @@ button.guarded:hover{filter:none}
 #retryTyper{font-family:var(--script);font-weight:600;font-size:17px;line-height:1.8;padding:12px 14px;border:1.5px solid var(--line-strong);border-radius:6px;background:var(--panel);color:var(--ink);-webkit-text-fill-color:var(--ink);min-height:110px;resize:vertical;width:100%}
 #retryTyper:focus{border-color:var(--brand);outline:none}
 /* 테스트 입력창 글자색 — 스크립트보다 살짝 연하게 (요청 7) */
-#typer{color:var(--ink-mid);color:color-mix(in srgb,var(--ink) 52%,var(--bg));-webkit-text-fill-color:color-mix(in srgb,var(--ink) 52%,var(--bg))}
+#typer{ime-mode:active;color:var(--ink-mid);color:color-mix(in srgb,var(--ink) 52%,var(--bg));-webkit-text-fill-color:color-mix(in srgb,var(--ink) 52%,var(--bg))}
 /* 1차 결과지 비교 (요청 2) */
 .compare{border:1px solid var(--line-strong);border-radius:8px;padding:12px 14px;background:var(--bg)}
 .compare h4{font-family:var(--disp);font-size:13.5px;color:var(--ink-mid);margin-bottom:8px}
@@ -558,7 +564,7 @@ select.inp{font-weight:500}
     </div>
     <!-- ═══ 2. 연습 화면 ═══ -->
     <div class="page" id="pageDetail">
-      <div class="breadcrumb">홈 › 사설 연습 › <b id="dNo">사설 01</b></div>
+      <div class="breadcrumb"><a href="#" onclick="goPage('pageList',event)">홈</a> <span class="bc-sep">›</span> <a href="#" id="bcList" onclick="goReadTypeNav(READ_TYPE,event)">사설 연습</a> <span class="bc-sep">›</span> <b id="dNo">사설 01</b></div>
       <div class="art-head">
         <h1 id="dTitle"></h1>
         <span class="art-meta"><span id="dSrc"></span><span id="dDate"></span></span>
@@ -571,9 +577,9 @@ select.inp{font-weight:500}
         <div class="tabs head-tabs">
           <button id="tabSee" class="on" onclick="switchTab('see')">보고치기</button>
           <button id="tabHear" onclick="switchTab('hear')">듣고치기</button>
+          <button class="chip tab-chip" id="chipAbbr" onclick="toggleAbbrHi()" title="보고치기 스크립트에서 약어로 칠 수 있는 부분을 색으로 구분합니다">약어공부</button>
         </div>
         <div class="set-row compact">
-          <button class="chip" id="chipAbbr" onclick="toggleAbbrHi()" title="보고치기 스크립트에서 약어로 칠 수 있는 부분을 색으로 구분합니다">약어공부</button>
           <label class="sel-lbl">실력
             <select id="lvSel" onchange="setLv(+this.value)">
               <option value="1">초급</option><option value="2">초중급</option><option value="3">중급</option><option value="4">중고급</option><option value="5">고급</option>
@@ -638,7 +644,7 @@ select.inp{font-weight:500}
         </div><!-- /run-block -->
         <!-- 공용: 입력 + 채점 -->
         <div class="typing-area" id="practiceTypingArea">
-          <textarea id="typer" spellcheck="false" placeholder="여기를 누르고 바로 속기하세요" aria-label="속기 입력란"></textarea>
+          <textarea id="typer" lang="ko" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="여기를 누르고 바로 속기하세요" aria-label="속기 입력란"></textarea>
         </div>
         <div class="btn-row">
           <button class="btn primary" id="gradeBtn" onclick="guardRun(_gradeAllInner)">채점하기</button>
@@ -703,7 +709,7 @@ select.inp{font-weight:500}
                 <span class="retry-pos" id="retryPos"></span>
               </div>
               <div class="prompt retry-prompt" id="retryPrompt"></div>
-              <textarea id="retryTyper" spellcheck="false" placeholder="틀린 문장을 다시 속기하세요" aria-label="틀린문장 다시치기 입력란"></textarea>
+              <textarea id="retryTyper" lang="ko" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="틀린 문장을 다시 속기하세요" aria-label="틀린문장 다시치기 입력란"></textarea>
               <div class="btn-row">
                 <button class="btn primary" onclick="gradeRetry()">채점하기</button>
                 <span class="gnote" id="retryMsg"></span>
@@ -895,7 +901,7 @@ select.inp{font-weight:500}
       </div>
       <div class="chart-card">
         <h3>약어 퀴즈</h3>
-        <div class="desc">원문(중심언어)을 보고 약어를 입력하세요</div>
+        <div class="desc">원문(중심언어)을 보고 약어를 입력하세요 — 정답을 입력하면 다음 문제로 자동으로 넘어갑니다</div>
         <div class="btn-row">
           <label class="sel-lbl">출제 범위
             <select id="abbrQuizRange" class="inp" style="width:auto">
@@ -908,7 +914,7 @@ select.inp{font-weight:500}
         <div id="abbrQuizArea" style="display:none;flex-direction:column;gap:10px;margin-top:10px">
           <div class="tts-quote" id="abbrQuizPrompt"></div>
           <div class="btn-row">
-            <input type="text" id="abbrQuizInput" class="inp" style="flex:1;min-width:200px" placeholder="약어 입력" onkeydown="if(event.key==='Enter')abbrQuizCheck()" aria-label="약어 입력">
+            <input type="text" id="abbrQuizInput" class="inp" lang="ko" inputmode="text" autocomplete="off" autocapitalize="off" style="flex:1;min-width:200px" placeholder="약어 입력 — 정답이면 자동으로 넘어갑니다" oninput="abbrQuizOnInput()" onkeydown="if(event.key==='Enter')abbrQuizCheck()" aria-label="약어 입력">
             <button class="btn" onclick="abbrQuizCheck()">확인</button>
             <button class="btn ghost" onclick="abbrQuizSkip()">건너뛰기</button>
           </div>
@@ -1117,6 +1123,8 @@ function openDetail(i, skipPush){
   cur = i;
   const e = editorials[i];
   document.getElementById("dNo").textContent = `[${hdrOf(e)}] ${String(e.no).padStart(2,"0")}`;
+  const bcl=document.getElementById("bcList");
+  if(bcl) bcl.textContent = READ_TYPE==="speech" ? "연설체 연습" : READ_TYPE==="column" ? "논설체 연습" : READ_TYPE==="briefing" ? "보도문 연습" : "사설 연습";
   document.getElementById("dTitle").textContent = cleanTitle(e.title);
   document.getElementById("dSrc").textContent = e.src;
   const dd=document.getElementById("dDate"); if(dd) dd.textContent = edDate(e);
@@ -1340,29 +1348,37 @@ function __boundaryKeep(box, shown, up){
 let abbrHi=(function(){ try{ return localStorage.getItem("abbrHi")==="1"; }catch(e){ return false; } })();
 let abbrRanges=null, abbrRangesFor=null;
 function abbrEscRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
-function abbrKeys(){
-  const out=[], seen=new Set();
+/* 약어 원문 → 정규식 조각.  *은 띄어쓰기(공백 허용), ~은 어미(단어 끝에서만) */
+function abbrPatterns(){
+  const pats=[], seen=new Set();
   (typeof getAbbr==="function"?getAbbr():[]).forEach(p=>{
-    const v=String((p&&p[1])||"");
-    if(!v || !/[가-힣]/.test(v)) return;   /* 한글 없는 기호·숫자(*, ,,000, -, 1 등) 배제 */
-    const k=v.replace(/\*/g,"");           /* *은 띄어쓰기 — 매칭에서 뺀다 */
-    if(!k||seen.has(k)) return;
-    seen.add(k); out.push(k);
+    let v=String((p&&p[1])||"");
+    if(!v || !/[가-힣]/.test(v)) return;
+    const ending=/^~/.test(v);
+    v=v.replace(/^~+/,"");
+    if(ending && (v.match(/[가-힣]/g)||[]).length<2) return;   /* 한 글자 어미(~이·~의 등)는 노이즈라 제외 */
+    const wordEnd=/\*$/.test(v) || ending;
+    const body=v.replace(/\*+$/,"").split(/\*+/).map(abbrEscRe).join("\\s*");
+    if(!body) return;
+    const pat=body+(wordEnd?"(?=[\\s.,;:!?…\"'”’)\\]}>]|$)":"");
+    if(seen.has(pat)) return;
+    seen.add(pat); pats.push(pat);
   });
-  return out.sort((a,b)=>b.length-a.length);   /* 최장 일치 우선 */
+  return pats.sort((a,b)=>b.length-a.length);
 }
 function ensureAbbrRanges(){
   if(abbrRangesFor===target && abbrRanges) return;
   abbrRangesFor=target; abbrRanges=null;
-  const keys=abbrKeys(); if(!keys.length) return;
+  const pats=abbrPatterns(); if(!pats.length) return;
   try{
-    const re=new RegExp(keys.map(abbrEscRe).join("|"),"g");
+    const re=new RegExp(pats.join("|"),"g");
     const mg=[];
     for(const m of target.matchAll(re)){
       if(!m[0]) continue;
+      const st=m.index, en=m.index+m[0].length;
       const last=mg[mg.length-1];
-      if(last && last[1]===m.index) last[1]=m.index+m[0].length;   /* 붙은 구간 병합 */
-      else mg.push([m.index, m.index+m[0].length]);
+      if(last && st<=last[1]) last[1]=Math.max(last[1],en);
+      else mg.push([st,en]);
     }
     abbrRanges=mg;
   }catch(e){ abbrRanges=null; }
@@ -1384,7 +1400,10 @@ function toggleAbbrHi(){
   abbrHi=!abbrHi;
   try{ localStorage.setItem("abbrHi", abbrHi?"1":"0"); }catch(e){}
   const b=document.getElementById("chipAbbr"); if(b) b.classList.toggle("on",abbrHi);
-  if(abbrHi){ ensureAbbrRanges(); showToast("약어로 칠 수 있는 부분을 색으로 표시합니다 — 색 없는 부분은 단타"); }
+  if(abbrHi){
+    ensureAbbrRanges();
+    showToast(curTab==="see" ? "약어로 칠 수 있는 부분을 색으로 표시합니다 — 색 없는 부분은 단타" : "약어 표시는 보고치기에서 나타납니다");
+  }
   if(curTab==="see") renderPrompt();
 }
 (function(){ const b=document.getElementById("chipAbbr"); if(b) b.classList.toggle("on",abbrHi); })();
@@ -1487,12 +1506,20 @@ function updateTimes(){
   if(tt) tt.textContent = fmt(nsList.length/cpm*60);
 }
 let cdTimer=null;
+function focusField(id, delay){
+  const f=()=>{ const el=document.getElementById(id); if(!el) return;
+    try{ el.focus({preventScroll:true}); }catch(e){ try{ el.focus(); }catch(_){} }
+    try{ const n=(el.value||"").length; el.setSelectionRange(n,n); }catch(e){}
+  };
+  if(delay) setTimeout(f, delay); else f();
+}
+function focusTyper(delay){ focusField("typer", delay); }
 function beginRun(){
   running = true; startAt = Date.now(); testStarted = true;
   setGradeVisible(false);
-  /* 테스트 시작 시 입력창으로 커서 이동 — 클릭 없이 바로 타이핑 (요청) */
-  const ty0=document.getElementById("typer");
-  if(ty0){ try{ ty0.focus({preventScroll:true}); }catch(e){ ty0.focus(); } ty0.placeholder=""; }
+  /* 테스트 시작 시 입력창으로 커서 이동 — 클릭 없이 바로 한글 타이핑 (요청) */
+  focusTyper();
+  const ty0=document.getElementById("typer"); if(ty0) ty0.placeholder="";
   runT0 = performance.now(); runBaseRevealed = revealed;
   runBaseK = cntForIdx(nsList, revealed);
   eTimer = setInterval(updateTimes, 1000);
@@ -1510,8 +1537,7 @@ function startRun(){
   running = true; testStarted = true;
   setGradeVisible(false);
   document.getElementById("btnPlay").innerHTML = "일시정지";
-  const tyf=document.getElementById("typer");
-  if(tyf){ try{ tyf.focus({preventScroll:true}); }catch(e){ tyf.focus(); } }
+  focusTyper();
   if(revealed === 0){
     const box = document.getElementById("promptBox");
     let n = 3;
@@ -1651,6 +1677,7 @@ function toggleHear(){
   startHearPlayback();     /* 카운트다운 없이 즉시 재생 */
 }
 function startHearPlayback(text){
+  focusTyper();           /* 듣고치기 시작 → 바로 입력 가능 */
   playing = true;
   if(!hStart) hStart = Date.now();
   setHearBtn(true);
@@ -2902,6 +2929,7 @@ function vocabTestPool(){
   return getVocab().filter(v=>(v.cnt||1)>=min);
 }
 function startVocabTest(){
+  focusField("vocabAnswer", 60);
   const pool = vocabTestPool();
   if(!pool.length){ showToast("조건에 맞는 단어가 아직 없습니다"); return; }
   const card = document.getElementById("vocabTestCard");
@@ -3509,18 +3537,33 @@ function setAbbrData(pairs, name){
   renderAbbrPage();
   showToast("약어 "+pairs.length+"쌍을 불러왔습니다 — 앞으로 이 파일이 기본값으로 사용됩니다");
 }
-let abbrQ={pool:[],i:0,ok:0,cur:null};
+let abbrQ={pool:[],i:0,ok:0,cur:null}, abbrLock=false;
+/* 한글 자모 정규화 — '마'로 쳐도 'ㅁㅏ' 정답과 같게 본다 */
+const AB_CHO="ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", AB_JUNG="ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ", AB_JONG=" ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ";
+function abbrJamo(str){
+  let out="";
+  for(const ch of String(str||"")){
+    const c=ch.codePointAt(0);
+    if(c>=0xAC00 && c<=0xD7A3){
+      const i=c-0xAC00, cho=Math.floor(i/588), jung=Math.floor((i%588)/28), jong=i%28;
+      out+=AB_CHO[cho]+AB_JUNG[jung]+(jong?AB_JONG[jong]:"");
+    } else out+=ch;
+  }
+  return out;
+}
+function abbrNorm(str){ return abbrJamo(str).replace(/[\s*]/g,"").toLowerCase(); }
 function abbrQuizStart(){
   let pool=getAbbr().slice();
   if(!pool.length){ showToast("약어 데이터가 없습니다"); return; }
   pool.sort(()=>Math.random()-0.5);
   const n=+((document.getElementById("abbrQuizRange")||{value:0}).value||0);
   if(n>0) pool=pool.slice(0,n);
-  abbrQ={pool:pool,i:0,ok:0,cur:null};
+  abbrQ={pool:pool,i:0,ok:0,cur:null}; abbrLock=false;
   document.getElementById("abbrQuizArea").style.display="flex";
   abbrQuizNext();
 }
 function abbrQuizNext(){
+  abbrLock=false;
   if(abbrQ.i>=abbrQ.pool.length){
     document.getElementById("abbrQuizMsg").innerHTML='완료 — <b>'+abbrQ.ok+'</b> / '+abbrQ.pool.length+' 정답';
     abbrQ.cur=null; return;
@@ -3533,19 +3576,27 @@ function abbrQuizNext(){
   const inp=document.getElementById("abbrQuizInput"); if(inp) inp.focus();
 }
 function abbrQuizCheck(){
-  if(!abbrQ.cur) return;
+  if(!abbrQ.cur || abbrLock) return;
+  abbrLock=true;
   const v=document.getElementById("abbrQuizInput").value.trim();
-  if(!v) return;
-  const ok=v===abbrQ.cur[0];
+  const ok=abbrNorm(v)===abbrNorm(abbrQ.cur[0]);
   if(ok) abbrQ.ok++;
   document.getElementById("abbrQuizMsg").innerHTML = ok
     ? '<span style="color:var(--ok)">정답 — '+esc(abbrQ.cur[0])+'</span>'
     : '오답 — 원문 <b>'+esc(abbrQ.cur[1])+'</b> · 정답 약어 <b>'+esc(abbrQ.cur[0])+'</b>';
   abbrQ.i++;
-  setTimeout(abbrQuizNext, ok?400:1200);
+  setTimeout(abbrQuizNext, ok?360:1200);
+}
+/* 정답 글자가 완성되는 순간 다음 문제로 자동 이동 */
+function abbrQuizOnInput(){
+  if(abbrLock || !abbrQ.cur) return;
+  const inp=document.getElementById("abbrQuizInput");
+  if(!inp) return;
+  if(abbrNorm(inp.value)===abbrNorm(abbrQ.cur[0])) abbrQuizCheck();
 }
 function abbrQuizSkip(){
-  if(!abbrQ.cur) return;
+  if(!abbrQ.cur || abbrLock) return;
+  abbrLock=true;
   document.getElementById("abbrQuizMsg").innerHTML='건너뜀 — 약어 <b>'+esc(abbrQ.cur[0])+'</b> · 원문 '+esc(abbrQ.cur[1]);
   abbrQ.i++; abbrQuizNext();
 }
@@ -3711,6 +3762,7 @@ document.addEventListener("keydown", ev=>{
   resetAll(); updateFootStat();
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
