@@ -1630,19 +1630,18 @@ function setHearBtn(on){
 const HEAR_TIERS=[0.70,0.85,1.00,1.15,1.30];
 /* 아나운서 톤: 피치를 약간 낮춰 안정감 있게 (1.00=원음, 0.96≈-4%) */
 const HEAR_PITCH=0.96;
-let hearBank=null, hearBankLoading=false;
+let hearBank=null, ttsBank=null, hearBankLoading=false;   /* ttsBank: Chirp 3 HD 사전 낭독(원본 1개) */
 function tierOf(rate){
   let best=HEAR_TIERS[0], d=9;
   HEAR_TIERS.forEach(t=>{ const x=Math.abs(t-rate); if(x<d){ d=x; best=t; } });
   return best.toFixed(2);
 }
 function loadHearBank(){
-  if(hearBank!==null || hearBankLoading) return;
+  if((hearBank!==null && ttsBank!==null) || hearBankLoading) return;
   hearBankLoading=true;
-  fetch("audio/hear/manifest.json",{cache:"no-store"})
-    .then(r=> r.ok ? r.json() : {})
-    .then(j=>{ hearBank=j||{}; })
-    .catch(()=>{ hearBank={}; })
+  const get=p=>fetch(p,{cache:"no-store"}).then(r=> r.ok ? r.json() : {}).catch(()=>({}));
+  Promise.all([get("audio/hear/manifest.json"), get("audio/tts/manifest.json")])
+    .then(([h,t])=>{ hearBank=h||{}; ttsBank=t||{}; })
     .finally(()=>{ hearBankLoading=false; });
 }
 function hearKeyOf(ed){
@@ -1650,12 +1649,22 @@ function hearKeyOf(ed){
   const n = (ed.no!=null) ? ed.no : ed.dno;
   return ed.date+"_"+String(n==null?"":n).padStart(2,"0");
 }
-function hearSpeedFile(ed){
-  if(!ed || !hearBank) return "";
-  const m = hearBank[hearKeyOf(ed)];
-  if(!m) return "";
+/* Chirp 3 HD 는 자연 속도 원본 1개만 저장 → 재생 시 playbackRate 로 배속(피치 보존)
+   구형 배속 세트({tier:path})는 1.0배 그대로 재생 */
+function hearEntryOf(ed){
+  if(!ed || !ed.date) return null;
+  const k = hearKeyOf(ed);
+  const t = ttsBank && ttsBank[k];
+  if(typeof t==="string") return {src:t, applyRate:true};
+  const m = hearBank && hearBank[k];
+  if(!m) return null;
+  if(typeof m==="string") return {src:m, applyRate:true};
   const v = m[tierOf(hearRateNow())];
-  return typeof v==="string" ? v : "";
+  return typeof v==="string" ? {src:v, applyRate:false} : null;
+}
+function hearSpeedFile(ed){
+  const e = hearEntryOf(ed);
+  return e ? e.src : "";
 }
 /* 듣기 배속은 속도(자/분) 선택과 자동 연동 — 300자/분 = 1.00배 기준 (요청 7) */
 const HEAR_FEMALE_HINT=/(여자|여성|female|SunHi|Sun-Hi|Kyomi|Heami|Yuna|Claire|Hyunsu|GaYeon|NaYeon|MiSun|Cally)/i;
@@ -1723,13 +1732,16 @@ function startHearPlayback(text){
   const body = text || target;
   const ed = (typeof editorials!=="undefined" && editorials[cur]) ? editorials[cur] : null;
   /* 1순위: 자수/분별 아나운서 음성(연설체와 같은 목소리) · 2순위: 수집된 낭독 오디오 · 3순위: 브라우저 음성 */
-  const speedSrc = text ? "" : hearSpeedFile(ed);
+  const hent = text ? null : hearEntryOf(ed);
+  const speedSrc = hent ? hent.src : "";
   const audioSrc = speedSrc || ((ed && ed.audio && !text) ? ed.audio : "");
   if(audioSrc){
     const a = hearAudioEl();
     if(a.dataset.src !== audioSrc){ a.dataset.src = audioSrc; a.src = audioSrc; }
-    a.playbackRate = speedSrc ? 1 : hearRateNow();   /* 미리 만든 배속 파일은 1.0배 — 속도 왜곡 없음 */
+    /* Chirp 원본은 배속을 재생 시점에 적용(피치 보존) · 구형 배속 파일은 1.0배 */
+    a.playbackRate = hent ? (hent.applyRate ? hearRateNow() : 1) : hearRateNow();
     if("preservesPitch" in a) a.preservesPitch = true;
+    if("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
     a.onended = ()=>{ if(!playing) return; stopHear(); };
     a.onerror = ()=>{ if(playing) startHearTTS(body, "오디오 재생 실패 — 음성합성으로 전환합니다"); };
     try{ a.currentTime = 0; }catch(e){}
