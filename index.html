@@ -1505,7 +1505,7 @@ function updateTimes(){
   const tt = document.getElementById("tTotal");
   if(tt) tt.textContent = fmt(nsList.length/cpm*60);
 }
-let cdTimer=null;
+let cdTimer=null, cdLaunched=false;
 function focusField(id, delay){
   const f=()=>{ const el=document.getElementById(id); if(!el) return;
     try{ el.focus({preventScroll:true}); }catch(e){ try{ el.focus(); }catch(_){} }
@@ -1542,11 +1542,25 @@ function startRun(){
     const box = document.getElementById("promptBox");
     let n = 3;
     box.innerHTML = `<div class="cd">${n}</div>`;
+    const launch=()=>{
+      if(cdTimer){ clearInterval(cdTimer); cdTimer = null; }
+      if(cdLaunched) return;
+      cdLaunched = true;
+      try{ beginRun(); }
+      catch(err){
+        console.error("테스트 시작 실패", err);
+        running = true; if(!startAt) startAt = Date.now();
+        try{ abbrHi = false; renderPrompt(); }catch(e){}
+      }
+    };
+    cdLaunched = false;
     cdTimer = setInterval(()=>{
       n--;
       if(n > 0){ box.innerHTML = `<div class="cd">${n}</div>`; }
-      else { clearInterval(cdTimer); cdTimer = null; beginRun(); }
+      else { launch(); }
     }, 800);
+    /* 워치독: 카운트다운 표시가 남아 있는데 시작되지 않으면 강제로 출발 */
+    setTimeout(()=>{ if(!cdLaunched && running) launch(); }, 3200);
   } else beginRun();
 }
 function stopRun(){
@@ -1601,7 +1615,7 @@ function rewindRun(){
   startRun();
 }
 /* ── 듣고치기: 연설체는 수집된 낭독 오디오, 나머지는 스크립트 기준 TTS ── */
-let hCdTimer=null, hStart=null, hElapsedBase=0;
+let hCdTimer=null, hStart=null, hElapsedBase=0, hearPaused=false;
 let hearAudio=null;   /* 연설체 낭독 오디오 재생용 */
 /* ── 듣고치기 재생/일시정지 아이콘 — 보고치기와 같은 아이콘 계열로 통일 ── */
 const ICON_PLAY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.2c0-.9 1-1.5 1.8-1L19 10.9c.8.5.8 1.7 0 2.2L10.3 19.8c-.8.5-1.8-.1-1.8-1V5.2z" fill="currentColor"/></svg>';
@@ -1610,7 +1624,7 @@ function setHearBtn(on){
   const b=document.getElementById("btnHear"); if(!b) return;
   b.innerHTML = on ? ICON_PAUSE : ICON_PLAY;
   b.setAttribute("aria-label", on ? "일시정지" : "재생");
-  b.title = on ? "일시정지" : "재생";
+  b.title = on ? "일시정지" : (hearPaused ? "다시 시작 (스페이스)" : "재생");
 }
 /* ── 자수/분별 아나운서 음성 뱅크 (연설체 듣고치기와 같은 목소리) ── */
 const HEAR_TIERS=[0.70,0.85,1.00,1.15,1.30];
@@ -1678,7 +1692,7 @@ function toggleHear(){
 }
 function startHearPlayback(text){
   focusTyper();           /* 듣고치기 시작 → 바로 입력 가능 */
-  playing = true;
+  playing = true; hearPaused = false;
   if(!hStart) hStart = Date.now();
   setHearBtn(true);
   document.getElementById("hbar").style.width = "0%";
@@ -1785,8 +1799,36 @@ function startHearTTS(body, fallbackMsg){
   };
   speakNext();
 }
+/* 일시정지 / 다시 시작 (스페이스) */
+function pauseHear(){
+  if(!playing || hearPaused) return false;
+  hearPaused = true;
+  try{ if(hearAudio) hearAudio.pause(); }catch(e){}
+  try{ if(window.speechSynthesis) speechSynthesis.pause(); }catch(e){}
+  clearInterval(window.__hb); clearInterval(window.__hbTts);
+  if(hStart){ hElapsedBase += (Date.now()-hStart)/1000; hStart = null; }
+  setHearBtn(false);
+  showToast("일시정지 — 스페이스를 누르면 다시 시작합니다");
+  return true;
+}
+function resumeHear(){
+  if(!playing || !hearPaused) return false;
+  hearPaused = false;
+  if(!hStart) hStart = Date.now();
+  const a=hearAudio;
+  if(a && a.src && a.paused){ a.play().catch(()=>{}); }
+  try{ if(window.speechSynthesis) speechSynthesis.resume(); }catch(e){}
+  clearInterval(window.__hb);
+  window.__hb = setInterval(()=>{
+    const el = hElapsedBase + (hStart ? (Date.now()-hStart)/1000 : 0);
+    const e2 = document.getElementById("hElapsed");
+    if(e2) e2.textContent = fmt(el);
+  }, 250);
+  setHearBtn(true);
+  return true;
+}
 function stopHear(){
-  playing = false;
+  playing = false; hearPaused = false;
   if(hCdTimer){ clearInterval(hCdTimer); hCdTimer = null; }
   try{ speechSynthesis.cancel(); }catch(e){}
   clearInterval(window.__hb);
@@ -3585,7 +3627,7 @@ function abbrQuizCheck(){
     ? '<span style="color:var(--ok)">정답 — '+esc(abbrQ.cur[0])+'</span>'
     : '오답 — 원문 <b>'+esc(abbrQ.cur[1])+'</b> · 정답 약어 <b>'+esc(abbrQ.cur[0])+'</b>';
   abbrQ.i++;
-  setTimeout(abbrQuizNext, ok?360:1200);
+  setTimeout(abbrQuizNext, ok?360:1100);   /* 정답·오답 모두 자동으로 다음 문제 */
 }
 /* 정답 글자가 완성되는 순간 다음 문제로 자동 이동 */
 function abbrQuizOnInput(){
@@ -3674,6 +3716,15 @@ document.addEventListener("keydown", ev=>{
     const fv = document.getElementById("fullView");
     if(fv && fv.style.display==="flex"){ toggleFull(); return; }
     closeDrawers(); closeVocabTest(); return;
+  }
+  /* 듣고치기: 스페이스 = 일시정지 / 다시 시작 (입력칸 포커스 중에도 동작) */
+  if(ev.code==="Space" && !ev.ctrlKey && !ev.metaKey && !ev.altKey){
+    const tpH = document.getElementById("pageDetail");
+    if(tpH && tpH.classList.contains("show") && curTab==="hear" && playing){
+      ev.preventDefault();
+      if(hearPaused) resumeHear(); else pauseHear();
+      return;
+    }
   }
   if(typing) return;
   if((ev.ctrlKey||ev.metaKey) && ev.key==="Enter"){
