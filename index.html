@@ -187,6 +187,8 @@ table.board td.date{width:105px;text-align:center;font-family:var(--num);color:v
 .pctrl{width:40px;height:40px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;flex:0 0 40px}
 .pctrl.ghost{background:#fff;color:var(--brand);border:1.5px solid var(--brand-line)}
 .pctrl:hover{filter:brightness(1.05)}
+.pctrl svg{width:15px;height:15px;display:block;pointer-events:none}
+.pctrl.play-wide svg{width:13px;height:13px}
 .p-time{font-family:var(--script);font-size:12.5px;color:var(--ink-mid);white-space:nowrap}
 .p-time b{color:var(--brand)}
 .p-time.l-main{color:var(--ink-soft)}
@@ -598,7 +600,7 @@ select.inp{font-weight:500}
         <!-- 듣고치기: 오디오 재생 + 가려진 스크립트 -->
         <div id="hearPane" class="hear-body" style="display:none">
           <div class="player">
-            <button class="pctrl" id="btnHear" onclick="toggleHear()" aria-label="재생">▶</button>
+            <button class="pctrl" id="btnHear" onclick="toggleHear()" aria-label="재생" title="재생"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.2c0-.9 1-1.5 1.8-1L19 10.9c.8.5.8 1.7 0 2.2L10.3 19.8c-.8.5-1.8-.1-1.8-1V5.2z" fill="currentColor"/></svg></button>
             <span class="p-time">남은 시간 <b id="hRemain">00:00</b></span>
             <div class="p-bar"><i id="hbar"></i></div>
             <span class="p-time" id="hElapsedWrap">경과 <b id="hElapsed">00:00</b></span>
@@ -1458,6 +1460,44 @@ function rewindRun(){
 /* ── 듣고치기: 연설체는 수집된 낭독 오디오, 나머지는 스크립트 기준 TTS ── */
 let hCdTimer=null, hStart=null, hElapsedBase=0;
 let hearAudio=null;   /* 연설체 낭독 오디오 재생용 */
+/* ── 듣고치기 재생/일시정지 아이콘 — 보고치기와 같은 아이콘 계열로 통일 ── */
+const ICON_PLAY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.2c0-.9 1-1.5 1.8-1L19 10.9c.8.5.8 1.7 0 2.2L10.3 19.8c-.8.5-1.8-.1-1.8-1V5.2z" fill="currentColor"/></svg>';
+const ICON_PAUSE='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.8" height="14" rx="1.3" fill="currentColor"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.3" fill="currentColor"/></svg>';
+function setHearBtn(on){
+  const b=document.getElementById("btnHear"); if(!b) return;
+  b.innerHTML = on ? ICON_PAUSE : ICON_PLAY;
+  b.setAttribute("aria-label", on ? "일시정지" : "재생");
+  b.title = on ? "일시정지" : "재생";
+}
+/* ── 자수/분별 아나운서 음성 뱅크 (연설체 듣고치기와 같은 목소리) ── */
+const HEAR_TIERS=[0.70,0.85,1.00,1.15,1.30];
+let hearBank=null, hearBankLoading=false;
+function tierOf(rate){
+  let best=HEAR_TIERS[0], d=9;
+  HEAR_TIERS.forEach(t=>{ const x=Math.abs(t-rate); if(x<d){ d=x; best=t; } });
+  return best.toFixed(2);
+}
+function loadHearBank(){
+  if(hearBank!==null || hearBankLoading) return;
+  hearBankLoading=true;
+  fetch("audio/hear/manifest.json",{cache:"no-store"})
+    .then(r=> r.ok ? r.json() : {})
+    .then(j=>{ hearBank=j||{}; })
+    .catch(()=>{ hearBank={}; })
+    .finally(()=>{ hearBankLoading=false; });
+}
+function hearKeyOf(ed){
+  if(!ed || !ed.date) return "";
+  const n = (ed.no!=null) ? ed.no : ed.dno;
+  return ed.date+"_"+String(n==null?"":n).padStart(2,"0");
+}
+function hearSpeedFile(ed){
+  if(!ed || !hearBank) return "";
+  const m = hearBank[hearKeyOf(ed)];
+  if(!m) return "";
+  const v = m[tierOf(hearRateNow())];
+  return typeof v==="string" ? v : "";
+}
 /* 듣기 배속은 속도(자/분) 선택과 자동 연동 — 300자/분 = 1.00배 기준 (요청 7) */
 /* 실력별 3단계 기본 구성(초급 0.80 / 중급 1.00 / 고급 1.25) × 속도 선택 시 자동배속 조정 */
 const HEAR_LEVEL_RATE={1:0.80, 2:1.00, 3:1.25};
@@ -1502,7 +1542,7 @@ function refreshHearVoiceSel(){
   }
   sel.value=hearVoiceName||ko[0].name;
 }
-function syncHearRateUi(){ updateHearRateUi(); refreshHearVoiceSel(); }
+function syncHearRateUi(){ updateHearRateUi(); refreshHearVoiceSel(); loadHearBank(); }
 if(typeof window!=="undefined" && "speechSynthesis" in window){
   try{ speechSynthesis.onvoiceschanged=refreshHearVoiceSel; }catch(e){}
 }
@@ -1517,29 +1557,24 @@ function loopSegment(){
 function toggleHear(){
   if(playing || hCdTimer){ stopHear(); return; }
   refreshHearVoiceSel();   /* 목소리 목록 갱신 (브라우저 비동기 로딩 대응) */
-  const box = document.getElementById("promptBox");
-  let n = 3;
-  box.innerHTML = `<div class="cd">${n}</div>`;
-  hCdTimer = setInterval(()=>{
-    n--;
-    if(n > 0){ box.innerHTML = `<div class="cd">${n}</div>`; }
-    else { clearInterval(hCdTimer); hCdTimer = null; startHearPlayback(); }
-  }, 800);
+  startHearPlayback();     /* 카운트다운 없이 즉시 재생 */
 }
 function startHearPlayback(text){
   playing = true;
   if(!hStart) hStart = Date.now();
-  document.getElementById("btnHear").textContent = "II";
+  setHearBtn(true);
   document.getElementById("hbar").style.width = "0%";
   const hr0 = document.getElementById("hRemain");
   if(hr0){ hr0.textContent = "2초 후 시작"; hr0.classList.remove("warn"); }
   const body = text || target;
   const ed = (typeof editorials!=="undefined" && editorials[cur]) ? editorials[cur] : null;
-  if(ed && ed.audio && !text){
-    /* 연설체 — 수집된 낭독 오디오 파일로 재생 (요청 6) */
+  /* 1순위: 자수/분별 아나운서 음성(연설체와 같은 목소리) · 2순위: 수집된 낭독 오디오 · 3순위: 브라우저 음성 */
+  const speedSrc = text ? "" : hearSpeedFile(ed);
+  const audioSrc = speedSrc || ((ed && ed.audio && !text) ? ed.audio : "");
+  if(audioSrc){
     const a = hearAudioEl();
-    if(a.dataset.src !== ed.audio){ a.dataset.src = ed.audio; a.src = ed.audio; }
-    a.playbackRate = hearRateNow();
+    if(a.dataset.src !== audioSrc){ a.dataset.src = audioSrc; a.src = audioSrc; }
+    a.playbackRate = speedSrc ? 1 : hearRateNow();   /* 미리 만든 배속 파일은 1.0배 — 속도 왜곡 없음 */
     if("preservesPitch" in a) a.preservesPitch = true;
     a.onended = ()=>{ if(!playing) return; stopHear(); };
     a.onerror = ()=>{ if(playing) startHearTTS(body, "오디오 재생 실패 — 음성합성으로 전환합니다"); };
@@ -1566,7 +1601,7 @@ function startHearPlayback(text){
 function startHearTTS(body, fallbackMsg){
   const bar = document.getElementById("hbar");
   const rate = hearRateNow();
-  const totalS = body.length * 0.14 / rate + LEAD_MS/1000;
+  const totalS = body.length * 0.14 / rate;
   const t0 = Date.now();
   if(fallbackMsg) showToast(fallbackMsg);
   clearInterval(window.__hbTts);
@@ -1592,7 +1627,7 @@ function startHearTTS(body, fallbackMsg){
       showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
       if(playing) stopHear();
     };
-    setTimeout(()=>{ try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); } }, LEAD_MS);
+    try{ speechSynthesis.speak(u); }catch(e){ if(playing) stopHear(); }
   }catch(e){
     showToast("이 브라우저는 음성 재생을 지원하지 않습니다");
     if(playing) stopHear();
@@ -1606,7 +1641,7 @@ function stopHear(){
   clearInterval(window.__hbTts);
   if(hearAudio){ try{ hearAudio.pause(); }catch(e){} hearAudio.onended=null; hearAudio.ontimeupdate=null; }
   if(hStart){ hElapsedBase += (Date.now()-hStart)/1000; hStart = null; }
-  const b = document.getElementById("btnHear"); if(b) b.textContent = "▶";
+  setHearBtn(false);
 }
 function toggleLoop(){
   loopOne = !loopOne;
