@@ -82,6 +82,10 @@ OUTLETS = {  # 이름: bing 쿼리/허용 도메인
     "매일신문": "imaeil.com",
     "부산일보": "busan.com",
     "노컷뉴스": "nocutnews.co.kr",
+    # v9: 신문사 풀 추가 다양화 (2026-12-07 실험으로 Bing RSS 후보·본문 추출 확인 완료)
+    "농민신문": "nongmin.com",
+    "강원일보": "kwnews.co.kr",
+    "대전일보": "daejonilbo.com",
 }
 
 
@@ -1033,12 +1037,18 @@ def topic_profile(title, body):
 
 
 def same_topic(a, b):
-    """제목 핵심어 3개 이상 공유 / 제목 Jaccard ≥ .34 / 본문 상위 키워드 Jaccard ≥ .30 이면 같은 주제."""
+    """제목 핵심어 3개 이상 공유 / 제목 Jaccard ≥ .34 / 본문 상위 키워드 Jaccard ≥ .13 이면 같은 주제.
+
+    v9: 본문 키워드 기준 0.30 → 0.13 하향.
+    실측(12-05~12-07 30쌍): 같은 주제인 쌍은 0.111~0.220 구간에 분포하는데
+    '암호체계(한겨레) ↔ 양자내성암호(머니투데이)' 쌍이 jk 0.190이라 0.30에서는 통과해
+    같은 날 두 펄이 들어갔음. 0.13이면 이 쌍을 잡고, 다른 주제 최상위 쌍(0.087 이하)은 놓친다.
+    """
     ta, ka = a
     tb, kb = b
     jt = len(ta & tb) / max(1, len(ta | tb))
     jk = len(ka & kb) / max(1, len(ka | kb))
-    return len(ta & tb) >= 3 or jt >= 0.34 or jk >= 0.30
+    return len(ta & tb) >= 3 or jt >= 0.34 or jk >= 0.13
 
 
 # ─────────────────────────────────────────────────────────────
