@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write           # 결과를 저장소에 커밋하기 위해 필요
+  id-token: write           # Workload Identity Federation 이 GitHub OIDC 토큰을 받기 위해 필수
 
 concurrency:
   group: collect-editorials
@@ -16,6 +17,15 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # ── 인증 방식 3중 택1 (설정된 것만 동작) ──
+      GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}        # Workload Identity Federation (권장·키 불필요)
+      GCP_TTS_SA_EMAIL: ${{ secrets.GCP_TTS_SA_EMAIL }}
+      GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}    # API 키 방식 (간단)
+      GOOGLE_TTS_SA: ${{ secrets.GOOGLE_TTS_SA }}              # 서비스 계정 JSON (정책 허용 시)
+      TTS_VOICE: ko-KR-Chirp3-HD-Aoede
+      AUDIO_BITRATE: '16k'
+      TTS_RATE: '1.0'
     steps:
       - uses: actions/checkout@v4
 
@@ -49,21 +59,30 @@ jobs:
           python collect_reads.py || echo "논설체 수집 실패 — 계속 진행"
           python renumber.py
 
+      # WIF: 키 없이 GitHub OIDC 토큰으로 Google 인증 (조직 정책과 무관)
+      - name: Google 인증 (Workload Identity Federation)
+        if: env.GCP_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_TTS_SA_EMAIL }}
+
       - name: 고품질 낭독 오디오 생성 (Google Chirp 3 HD · 월 100만 자 무료)
         if: always()
-        env:
-          GOOGLE_TTS_SA: ${{ secrets.GOOGLE_TTS_SA }}
-          TTS_VOICE: ko-KR-Chirp3-HD-Aoede
-          AUDIO_BITRATE: '16k'
-          TTS_RATE: '1.0'
         run: |
-          if [ -z "$GOOGLE_TTS_SA" ]; then
-            echo "GOOGLE_TTS_SA 시크릿 미등록 — Chirp 낭독 생성 건너뜀"
-          else
+          if [ -n "$GOOGLE_TTS_API_KEY" ]; then
+            echo "인증: API 키"
+          elif [ -n "$GCP_WIF_PROVIDER" ]; then
+            echo "인증: Workload Identity Federation"
+          elif [ -n "$GOOGLE_TTS_SA" ]; then
             printf '%s' "$GOOGLE_TTS_SA" > /tmp/tts-sa.json
             export GOOGLE_APPLICATION_CREDENTIALS=/tmp/tts-sa.json
-            python make_chirp_audio.py --keep-days 90 --max-chars 40000 || echo "Chirp 생성 실패 — 다음 실행에서 재시도"
+            echo "인증: 서비스 계정 JSON"
+          else
+            echo "Google 인증 시크릿 미등록 — Chirp 낭독 생성 건너뜀"
+            exit 0
           fi
+          python make_chirp_audio.py --keep-days 90 --max-chars 40000 || echo "Chirp 생성 실패 — 다음 실행에서 재시도"
 
       - name: 결과 커밋 (부분 수집분도 남긴다)
         if: always()

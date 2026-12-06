@@ -1,0 +1,52 @@
+name: 저장소 히스토리 압축 (수동 실행)
+
+# audio/tts 파일이 쌓여 .git 이 커졌을 때 1년에 한 번 실행한다.
+# 과거 커밋을 1개로 합치고 강제 푸시한다 — Pages 사이트는 최신 트리만 배포하므로 영향 없다.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '압축하려면 SQUASH 를 입력하세요'
+        required: true
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compact-history
+  cancel-in-progress: false
+
+jobs:
+  squash:
+    if: github.event.inputs.confirm == 'SQUASH'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 압축 전 크기
+        run: du -sh .git
+
+      - name: 히스토리 압축
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="${GITHUB_REF_NAME}"
+          git checkout --orphan __squash_tmp
+          git add -A
+          git commit -q -m "히스토리 압축 $(date -u -d '+9 hours' +%Y-%m-%d) [skip ci]"
+          git branch -M __squash_tmp "$BRANCH"
+          git reflog expire --expire=now --all
+          git gc --prune=now --aggressive
+          echo "압축 후"; du -sh .git
+
+      - name: 강제 푸시
+        run: git push origin "${GITHUB_REF_NAME}" --force
+
+      - name: 결과 요약
+        run: echo "::notice::히스토리 압축 완료 — Pages 는 다음 배포에서 최신 트리로 갱신됩니다."
