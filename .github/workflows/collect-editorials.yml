@@ -43,11 +43,10 @@ jobs:
           echo "3회 모두 실패 — 다음 단계는 계속 진행하고 작업은 실패로 표시"
           exit 1
 
-      - name: 논설체·연설체 수집 + 리넘버링 (사설 실패와 무관하게 실행)
+      - name: 논설체·연설체 수집 + 리넘버링 (collect_reads.py 가 둘 다 담당)
         if: always()
         run: |
           python collect_reads.py || echo "논설체 수집 실패 — 계속 진행"
-          python collect_speech.py || echo "연설체 후보 없음 — 스킵"
           python renumber.py
 
       - name: 고품질 낭독 오디오 생성 (Google Chirp 3 HD · 월 100만 자 무료)
@@ -64,18 +63,6 @@ jobs:
             printf '%s' "$GOOGLE_TTS_SA" > /tmp/tts-sa.json
             export GOOGLE_APPLICATION_CREDENTIALS=/tmp/tts-sa.json
             python make_chirp_audio.py --keep-days 90 --max-chars 40000 || echo "Chirp 생성 실패 — 다음 실행에서 재시도"
-          fi
-
-      - name: 연설체 아나운서 낭독 오디오 생성 (하루 1편)
-        if: always()
-        env:
-          ELEVENLABS_KEY: ${{ secrets.ELEVENLABS_KEY }}
-          HEAR_PITCH: '0.96'
-        run: |
-          if [ -z "$ELEVENLABS_KEY" ]; then
-            echo "ELEVENLABS_KEY 시크릿 미등록 — 오디오 생성 건너뜀"
-          else
-            python make_hear_audio.py --limit 1 --daily 1 || echo "오디오 생성 실패 — 다음 실행에서 재시도"
           fi
 
       - name: 결과 커밋 (부분 수집분도 남긴다)
