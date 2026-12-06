@@ -81,6 +81,26 @@ def list_voices(token):
     return [v for v in d.get("voices", []) if "Chirp3" in v.get("name", "")]
 
 
+def resolve_voice(token, want):
+    """실제 존재하는 ko-KR Chirp3 보이스를 API에서 확인해 고른다.
+    want 가 목록에 없으면 목록의 첫 보이스로 자동 대체한다 (HTTP 400 예방)."""
+    try:
+        vs = list_voices(token)
+    except Exception as e:
+        print(f"  보이스 목록 조회 실패({e}) — 지정값 그대로 사용: {want}")
+        return want
+    names = [v.get("name", "") for v in vs if v.get("name")]
+    if not names:
+        print(f"  ko-KR Chirp3 보이스가 없습니다 — 지정값 그대로 사용: {want}")
+        return want
+    print(f"  사용 가능한 ko-KR Chirp3 보이스 {len(names)}개: {', '.join(names[:6])}{' …' if len(names) > 6 else ''}")
+    if want in names:
+        print(f"  선택: {want}")
+        return want
+    print(f"  ⚠ '{want}' 는 목록에 없음 → '{names[0]}' 로 대체합니다")
+    return names[0]
+
+
 def synth_wav(token, voice, text):
     """텍스트 1청크 → WAV(LINEAR16) 바이트"""
     body = {
@@ -242,8 +262,8 @@ def main():
         print(f"예상 재생시간 {est_s/60:.1f}분 · 예상 용량 {est_s*int(BITRATE.rstrip('k'))*1000/8/1024/1024:.1f}MB")
         return
 
-    voice = VOICE
     print(f"인증 방식: {'API 키' if _KEY_MODE else '서비스 계정/ADC'}")
+    voice = resolve_voice(tk(), VOICE)
 
     done = 0
     used = 0
@@ -275,6 +295,8 @@ def main():
 
     total = sum(os.path.getsize(f"{BASE}/{k}.opus") for k in man if os.path.exists(f"{BASE}/{k}.opus"))
     print(f"완료: 새로 {done}편 · 삭제 {removed}개 · manifest {len(man)}항목 · 전체 {total/1024/1024:.1f}MB")
+    if todo and done == 0:
+        print("::error::낭독 오디오를 한 편도 만들지 못했습니다 — 위 실패 로그의 HTTP 코드를 확인하세요")
     print(f"이번 실행 사용 글자 수 {used:,}자 (월 무료 한도 1,000,000자)")
 
 
