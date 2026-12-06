@@ -2225,9 +2225,10 @@ function accAddWrong(marks, mT){
       else typ.x++;
       if(mk.ti!=null && mk.ti>=0){ hasCtx=true; t0=Math.min(t0,mk.ti); t1=Math.max(t1,mk.ti+1); }
     });
-    /* 오답을 어절(띄어쓰기 덩어리) 단위 문맥으로 저장: 틀린 글자가 속한 덩어리에
-       인접한 덩어리 하나를 더해 "결정할 때"처럼 두 덩어리로 표시 (요청 3) */
-    let ksInfo=[];
+    /* 오답을 어절(띄어쓰기 덩어리) 단위로 저장 — 틀린 글자가 속한 "핵심 어절"을 기준으로
+       삼아, 같은 단어가 여러 번 틀리면 문맥(뒷어절)이 달라도 하나로 병합한다.
+       처음 틀린 오답만 인접 덩어리 하나를 더해 "결정할 때"처럼 문맥을 보여준다 */
+    let ksInfo=[], ctxStr="", ctxOff=0;
     if(mT && mT.src && hasCtx){
       const src=mT.src, oi=mT.oi, oe=mT.oe;
       const s0 = oi[t0]!=null ? oi[t0] : -1;
@@ -2237,6 +2238,10 @@ function accAddWrong(marks, mT){
         /* 틀린 글자들이 속한 덩어리(어절) 범위 */
         let ws=s0; while(ws>0 && src[ws-1] && !isSp(src[ws-1])) ws--;
         let we=s1; while(we<src.length && src[we] && !isSp(src[we])) we++;
+        const coreWs=ws;
+        /* 핵심 어절 — 오답 병합·표시의 기준. 글자 1자 어절은 아예 가져오지 않는다 */
+        const core=src.slice(ws,we);
+        if(core.replace(/\s/g,"").length<2){ buf=[]; return; }
         /* 이미 두 덩어리 이상에 걸친 오답이면 그대로, 한 덩어리면 인접 덩어리 하나를 붙인다
            (뒤 덩어리가 있으면 뒤를, 없으면 앞을 붙임) */
         const spanWords=(a,b)=>{ let n=0; for(let i=a;i<b;i++){ if(!isSp(src[i]) && (i===a || isSp(src[i-1]))) n++; } return n; };
@@ -2251,17 +2256,21 @@ function accAddWrong(marks, mT){
         }
         const ctx=src.slice(ws,we);
         if(ctx && ctx.replace(/\s/g,"")){
-          key=ctx;
+          key=core;
+          ctxStr=ctx; ctxOff=coreWs-ws;
           buf.forEach(mk=>{
-            if(mk.ti!=null && mk.ti>=0 && oi[mk.ti]!=null && oi[mk.ti]>=ws && oi[mk.ti]<we && mk.t!=="ok")
-              ksInfo.push({pos:oi[mk.ti]-ws, ch:mk.c, w:mk.w||"", t:mk.t});
+            if(mk.ti!=null && mk.ti>=0 && oi[mk.ti]!=null && oi[mk.ti]>=coreWs && oi[mk.ti]<we && mk.t!=="ok")
+              ksInfo.push({pos:oi[mk.ti]-coreWs, ch:mk.c, w:mk.w||"", t:mk.t});
           });
         }
       }
     }
     key = key.slice(0,120);
     if(!key){ buf=[]; return; }
-    const e=accWrong[key]||(accWrong[key]={n:0,o:0,t:0,x:0,wt:{},runs:0,lastRun:0,ks:[]});
+    /* 문맥 없이 모아진 오답도 글자 1자면 가져오지 않는다 */
+    if(key.replace(/\s/g,"").length<2){ buf=[]; return; }
+    const e=accWrong[key]||(accWrong[key]={n:0,o:0,t:0,x:0,wt:{},runs:0,lastRun:0,ks:[],ctx:"",ctxOff:0});
+    if(ctxStr && !e.ctx){ e.ctx=ctxStr; e.ctxOff=ctxOff; }
     e.n++; e.o+=typ.o; e.t+=typ.t; e.x+=typ.x;
     if(e.lastRun!==accRun){ e.runs=(e.runs||0)+1; e.lastRun=accRun; }
     Object.keys(wt).forEach(w=>{ e.wt[w]=(e.wt[w]||0)+wt[w]; });
@@ -2291,19 +2300,17 @@ function accAddWrong(marks, mT){
   }catch(e){}
   renderAccWrong();
 }
-/* 누적오답 문맥 표시: 채점 결과와 마찬가지로 틀린 글자에 내가 쓴 오답을 괄호로 병기 (요청 3) */
-function ctxLabelHtml(ctx, ks){
+/* 누적오답은 단어 하나만 표시 — 문맥(앞뒤 덩어리)은 단어장의 응용연습으로 넘긴다.
+   틀린 글자 위치만 색으로 표시하고 괄호 병기는 하지 않는다 */
+function accWordHtml(word, ks){
   const byPos={};
-  (ks||[]).forEach(k=>{ (byPos[k.pos]=byPos[k.pos]||[]).push(k); });
+  (ks||[]).forEach(k=>{ byPos[k.pos||0]=k; });
   let out="";
-  for(let i=0;i<ctx.length;i++){
-    const hits=byPos[i];
-    if(hits){
-      hits.forEach(k=>{
-        if(k.t==="oja") out+=`<span class="d-o">${esc(ctx[i])}(${esc(k.w)})</span>`;
-        else out+=`<span class="d-t">${esc(ctx[i])}</span>`;
-      });
-    } else out+=esc(ctx[i]);
+  for(let i=0;i<word.length;i++){
+    const k=byPos[i];
+    if(k && k.t==="oja") out+=`<span class="d-o">${esc(word[i])}</span>`;
+    else if(k) out+=`<span class="d-t">${esc(word[i])}</span>`;
+    else out+=esc(word[i]);
   }
   return out;
 }
@@ -2325,7 +2332,8 @@ function renderAccWrong(){
     const isFirst = hN<=1 && e.n<=1;
     const tt = isFirst ? "이번에 처음 틀린 단어"
       : `누적 ${hN}회 틀림${det.length?" · "+det.join(" · "):""}${wt?" · 잘못 친 글자: "+wt:""}`;
-    const inner = (e.ks && e.ks.length) ? ctxLabelHtml(c, e.ks) : esc(c);
+    /* 누적오답은 단어 하나만 — 문맥·괄호 병기 없이 틀린 글자만 색으로 강조 */
+    const inner = (e.ks && e.ks.length) ? accWordHtml(c, e.ks) : esc(c);
     return `<span class="aw" title="${tt}"><span class="awdot"></span><span class="awc">${inner}</span></span>`;
   }).join("");
   box.classList.add("show");
@@ -2636,6 +2644,18 @@ function wordAt(mT, i){
   for(let j=s;j<e;j++){ w += mT.t[j]; if(mT.sp[j]) w += " "; }
   return w.trim();
 }
+/* ── 조사·어미 떼어내기: 같은 단어가 '가덕도의'·'가덕도는' 등으로 와도 하나로 묶는다 ── */
+const JOSA_LIST=["에서는","에서도","에게서","으로써","으로서","으로는","으로도","이라는","이라도","라는","에서","에게","으로","이나","부터","까지","조차","마저","처럼","같이","마다","보다","의","에","은","는","을","를","와","과","이","가"];
+function stemOf(w){
+  let s=String(w);
+  if(kindOf(s)!=="ko") return s;
+  for(let k=0;k<2;k++){   /* 조사는 최대 2개까지 연결될 수 있다 (사정에서의) */
+    const hit=JOSA_LIST.find(j=>s.length-j.length>=2 && s.endsWith(j));
+    if(!hit) break;
+    s=s.slice(0,s.length-hit.length);
+  }
+  return s;
+}
 function collectErrors(marks, mT){
   const pairs=[], words={}, wordsNum={};
   marks.forEach(mk=>{
@@ -2648,7 +2668,7 @@ function collectErrors(marks, mT){
     const w = wordAt(mT, mk.ti);
     if(!w || w.length<2) return;
     if(kindOf(w)==="num") wordsNum[w]=(wordsNum[w]||0)+1;
-    else words[w]=(words[w]||0)+1;
+    else words[stemOf(w)]=(words[stemOf(w)]||0)+1;   /* 조사·어미가 달라도 같은 단어로 묶는다 */
   });
   /* 세션당 수집 상한 — 입력이 크게 부족해 단어가 폭주하는 것을 막는다 */
   const wm = sGet("words", {}), nm = sGet("words_num", {});
@@ -2669,14 +2689,35 @@ function collectErrors(marks, mT){
     const upd=(w)=>{
       const c=wctx[w]||(wctx[w]={pre:{},nxt:{}});
       eoj.forEach((e2,i2)=>{
-        if(e2===w){
-          if(i2>0) c.pre[eoj[i2-1]]=(c.pre[eoj[i2-1]]||0)+1;
-          if(i2<eoj.length-1) c.nxt[eoj[i2+1]]=(c.nxt[eoj[i2+1]]||0)+1;
-        }
+        if(stemOf(e2)!==w) return;
+        if(i2>0) c.pre[eoj[i2-1]]=(c.pre[eoj[i2-1]]||0)+1;
+        if(i2<eoj.length-1) c.nxt[eoj[i2+1]]=(c.nxt[eoj[i2+1]]||0)+1;
       });
     };
     Object.keys(words).forEach(upd); Object.keys(wordsNum).forEach(upd);
     sSet("words_ctx", wctx);
+  }catch(e){}
+  /* 단어장 응용연습용 — 단어가 들어간 앞·뒤 덩어리를 함께 수집 (단어당 최대 5개 문맥) */
+  try{
+    const eoj2 = normSpaced(mT).text.split(/\s+/).filter(Boolean);
+    const vctx=sGet("vocab_ctx",{});
+    const addPhrase=(w)=>{
+      eoj2.forEach((t,i)=>{
+        if(stemOf(t)!==w) return;
+        const parts=[];
+        if(i>0) parts.push(eoj2[i-1]);
+        parts.push(eoj2[i]);   /* 문맥에는 실제 등장한 어절('가덕도의')을 그대로 담는다 */
+        if(i<eoj2.length-1) parts.push(eoj2[i+1]);
+        const ph=parts.join(" ");
+        if(ph && ph.replace(/\s/g,"")) vctx[w]=(vctx[w]||{}), vctx[w][ph]=(vctx[w][ph]||0)+1;
+      });
+    };
+    Object.keys(words).forEach(addPhrase); Object.keys(wordsNum).forEach(addPhrase);
+    Object.keys(vctx).forEach(w=>{
+      const ks2=Object.keys(vctx[w]);
+      if(ks2.length>5) ks2.sort((a,b)=>vctx[w][b]-vctx[w][a]).slice(5).forEach(p=>delete vctx[w][p]);
+    });
+    sSet("vocab_ctx", vctx);
   }catch(e){}
 }
 /* ── 단어장 ─────────────────── */
@@ -2684,11 +2725,20 @@ function getVocab(){ const v = sGet("vocab", []); return Array.isArray(v)?v:[]; 
 function setVocab(list){ sSet("vocab", list); }
 function addVocabWord(w, cnt, auto){
   if(!w) return;
+  /* 조사·어미가 붙은 형태도 어간으로 통일해 수집 — '가덕도의' → '가덕도' */
+  const st = kindOf(w)==="ko" ? stemOf(w) : w;
   const list = getVocab();
-  const hit = list.find(x=>x.w===w);
-  if(hit){ hit.cnt=(hit.cnt||0)+cnt; hit.last=Date.now(); if(auto) hit.auto=true; }
-  else list.unshift({w:w, cnt:cnt||1, auto:!!auto, manual:false, last:Date.now(), note:""});
+  let hit = list.find(x=>x.w===w);
+  if(!hit) hit = list.find(x=>x.w!==w && st && stemOf(x.w)===st);   /* 조사·어미만 달라 기존 항목과 같은 단어면 병합 */
+  if(hit){
+    if(st && st.length>=2 && hit.w!==st && stemOf(hit.w)===st) hit.w=st;   /* 대표 표기를 어간으로 통일 */
+    hit.cnt=(hit.cnt||0)+cnt; hit.last=Date.now(); if(auto) hit.auto=true;
+    setVocab(list);
+    return hit.w;
+  }
+  list.unshift({w:(st&&st.length>=2)?st:w, cnt:cnt||1, auto:!!auto, manual:false, last:Date.now(), note:""});
   setVocab(list);
+  return (st&&st.length>=2)?st:w;
 }
 let vFilter="all", vListNow=[];
 function setVFilt(f, el){
@@ -2700,16 +2750,16 @@ function setVFilt(f, el){
 function addVocab(){
   const el = document.getElementById("vocabInput");
   if(!el) return;
-  const w = el.value.trim();
-  if(!w){ showToast("단어를 입력해 주세요"); return; }
-  addVocabWord(w, 1, false);
+  const w0 = el.value.trim();
+  if(!w0){ showToast("단어를 입력해 주세요"); return; }
+  const stored = addVocabWord(w0, 1, false) || w0;
   const list = getVocab();
-  const hit = list.find(x=>x.w===w);
+  const hit = list.find(x=>x.w===stored);
   if(hit) hit.manual = true;
   setVocab(list);
   el.value = "";
   renderVocab(); renderStats();
-  showToast(`'${w}' 단어를 추가했습니다`);
+  showToast(`'${stored}' 단어를 추가했습니다`);
 }
 function delVocab(w){
   setVocab(getVocab().filter(x=>x.w!==w));
@@ -2719,6 +2769,15 @@ function delVocab(w){
 function delVocabIdx(i){
   const v=vListNow[i]; if(!v) return;
   delVocab(v.w);
+}
+/* 단어장 응용연습 — 수집된 앞·뒤 덩어리 문맥을 실제 테스트 화면으로 연습 */
+function practiceVocabCtx(i){
+  const v=vListNow[i]; if(!v) return;
+  let ctxs=[];
+  try{ ctxs=Object.entries(sGet("vocab_ctx",{})[v.w]||{}).sort((a,b)=>b[1]-a[1]); }catch(e){}
+  if(!ctxs.length){ showToast("수집된 문맥이 아직 없습니다"); return; }
+  const sents=ctxs.slice(0,8).map(([p])=>p);
+  beginExtraPractice(sents.join(" "), sents, "'"+v.w+"' 응용연습 — 앞뒤 덩어리까지 그대로 칩니다");
 }
 /* 3회 이상 반복 오답 단어의 문맥 패턴 — 앞·뒤 어절 최다 조합을 단어장에 표시 */
 function vocabPatTxt(w){
@@ -2740,16 +2799,22 @@ function renderVocab(){
     box.innerHTML = `<div class="empty"><b>${all.length ? "조건에 맞는 단어가 없습니다" : "아직 모은 단어가 없습니다"}</b>연습 후 채점하면 틀린 단어가 자동으로 모입니다.<br>위 입력창으로 직접 추가할 수도 있습니다.</div>`;
     return;
   }
-  const row=(v,i)=>`
+  const row=(v,i)=>{
+    /* 응용연습용 수집 문맥 — 앞·뒤 덩어리와 함께 모은 문장 조각 */
+    let ctxs=[]; try{ ctxs=Object.entries(sGet("vocab_ctx",{})[v.w]||{}).sort((a,b)=>b[1]-a[1]); }catch(e){}
+    const ctxTxt = ctxs.length ? ` · 문맥: ${ctxs.slice(0,2).map(([p])=>p).join(" / ")}` : "";
+    return `
     <div class="vitem">
       <span class="w">${esc(v.w)}</span>
       <span class="tag ${kindOf(v.w)==="num" ? "rose" : (v.manual ? "" : "auto")}">${kindOf(v.w)==="num" ? "숫자" : (v.manual ? "직접 추가" : "오답 수집")}</span>
-      <span class="m">${v.cnt||1}회 · ${relDate(v.last)}${(v.cnt||1)>=3?vocabPatTxt(v.w):""}</span>
+      <span class="m">${v.cnt||1}회 · ${relDate(v.last)}${(v.cnt||1)>=3?vocabPatTxt(v.w):""}${ctxTxt}</span>
       <span class="acts">
+        ${ctxs.length?`<button class="chip mini" onclick="practiceVocabCtx(${i})" title="앞뒤 덩어리와 함께 응용 연습">응용연습</button>`:""}
         <button class="chip mini" onclick="speakVocab(${i})" title="소리로 듣기">▶</button>
         <button class="icon-btn" onclick="delVocabIdx(${i})" title="삭제" aria-label="삭제">✕</button>
       </span>
     </div>`;
+  };
   const ko=vListNow.map((v,i)=>[v,i]).filter(([v])=>kindOf(v.w)==="ko");
   const num=vListNow.map((v,i)=>[v,i]).filter(([v])=>kindOf(v.w)==="num");
   box.innerHTML = (ko.length? `<div class="cmp-label">한글 단어 ${ko.length}개</div><div class="vlist">`+ko.map(([v,i])=>row(v,i)).join("")+`</div>` : "")
@@ -3444,6 +3509,7 @@ document.addEventListener("keydown", ev=>{
   resetAll(); updateFootStat();
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
