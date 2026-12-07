@@ -93,6 +93,45 @@ jobs:
           git diff --cached --quiet && echo "변화 없음" || git commit -m "사설 수집+낭독오디오 $(date -u -d '+9 hours' +%Y-%m-%d) [skip ci]"
           git push
 
+      # 수집 커밋은 올라갔는데 Pages 배포가 startup_failure 등으로 죽으면 사이트에 그날 자료가 안 뜬다.
+      # → 실제 공개 URL로 오늘자 파일을 확인하고, 5분 내 반영되지 않으면 빈 커밋으로 배포를 한 번 더 트리거한다.
+      - name: Pages 배포 확인 (미반영 시 자동 재트리거)
+        if: always()
+        run: |
+          DAY=$(date -u -d '+9 hours' +%Y-%m-%d)
+          if [ ! -f "data/$DAY.json" ]; then
+            echo "오늘자(data/$DAY.json) 파일이 없어 Pages 확인을 건너뜁니다."
+            exit 0
+          fi
+          URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/$DAY.json"
+          is_live() { curl -sf -o /dev/null --max-time 20 "$URL?t=$(date +%s)"; }
+
+          wait_live() {
+            for i in $(seq 1 10); do
+              sleep 30
+              if is_live; then echo "반영 확인 (${i}회차, 최대 5분)"; return 0; fi
+              echo "  대기 $i/10 — $URL 아직 404"
+            done
+            return 1
+          }
+
+          if wait_live; then exit 0; fi
+
+          echo "::warning::Pages 배포가 5분 내 반영되지 않았습니다 — 빈 커밋으로 재배포를 시도합니다."
+          git fetch origin --quiet
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --allow-empty -m "Pages 재배포 트리거 $DAY" --quiet
+          git push --quiet origin HEAD:${{ github.ref_name }} || echo "::warning::빈 커밋 push 실패"
+
+          if wait_live; then
+            echo "재트리거 후 반영 확인"
+            exit 0
+          fi
+
+          echo "::error::Pages 배포가 재시도 후에도 반영되지 않았습니다. Actions > pages build and deployment 에서 실패한 run을 Re-run 해주세요. ($URL)"
+          exit 1
+
       - name: 실패 요약
         if: failure()
         run: echo "::warning::사설 10편을 3회 재시도 후에도 채우지 못했습니다. 다음 실행 또는 수동 실행(workflow_dispatch)이 필요합니다."
