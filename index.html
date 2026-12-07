@@ -1127,15 +1127,20 @@ function openDetail(i, skipPush){
   document.getElementById("pageDetail").classList.add("show");
   if(typeof setSideActive === "function") setSideActive("pageList");
   renderBoard();
-  if(!skipPush) history.pushState({page:"pageDetail", idx:i}, "", "#practice");
+  if(!skipPush){ history.pushState({page:"pageDetail", idx:i}, "", "#practice"); gradedToBack=false; }
   resetAll();
   window.scrollTo(0,0);
 }
-/* 브라우저 뒤로가기: 직전 화면으로 복원 */
+/* 브라우저 뒤로가기: 직전 화면으로 복원 — 채점까지 마친 뒤에는 곧장 사설 게시글 리스트로 */
+let gradedToBack=false;
 window.addEventListener("popstate", ev=>{
   const s = ev.state || {page:"pageList"};
-  if(s.page === "pageDetail" && editorials[s.idx]){ openDetail(s.idx, true); }
+  if(s.page === "pageDetail" && editorials[s.idx]){
+    if(gradedToBack){ history.go(-1); return; }   /* 채점 후 — 게시글 화면 이력 건너뛰고 리스트로 */
+    openDetail(s.idx, true);
+  }
   else {
+    gradedToBack=false;
     if(typeof goPage === "function"){ goPage("pageList"); }
     else { showList(); }
   }
@@ -1905,6 +1910,9 @@ const NORM_DIG=["영","일","이","삼","사","오","육","칠","팔","구"];
 function normMap(s){
   s = String(s).normalize("NFC");   /* 한글 조합형·분해형 혼용으로 인한 오판 방지 */
   const LM={A:"에이",B:"비",C:"씨",D:"디",E:"이",F:"에프",G:"지",H:"에이치",I:"아이",J:"제이",K:"케이",L:"엘",M:"엠",N:"엔",O:"오",P:"피",Q:"큐",R:"알",S:"에스",T:"티",U:"유",V:"브이",W:"더블유",X:"엑스",Y:"와이",Z:"제트"};
+  /* 약어·고유명사 사전 — 글자별 읽기와 실제 읽기가 다른 것들 (NATO=나토 등).
+     사전에 없는 영문은 기존대로 글자별 이름으로 읽는다 (UN=유엔, GDP=지디피) */
+  const ACRONYMS=[["UNICEF","유니세프"],["UNESCO","유네스코"],["KOSDAQ","코스닥"],["ASEAN","아세안"],["KOSPI","코스피"],["SEOUL","서울"],["NATO","나토"],["OPEC","오펙"],["FIFA","피파"],["NASA","나사"],["APEC","아펙"],["KIA","기아"]];
   const chars=[], sp=[], oi=[], oe=[];   /* sp: 0=공백없음 1=공백 2=줄바꿈 */
   let last=-1;
   const push=(str,o,e)=>{ const en=(e==null?o+1:e); for(const c of str){ chars.push(c); sp.push(0); oi.push(o); oe.push(en); } if(str.length) last=chars.length-1; };
@@ -1938,7 +1946,16 @@ function normMap(s){
     /* 앰퍼샌드는 '앤'으로 읽는다 — R&D를 알앤디로 쳐도 정답 */
     if(ch==="&"||ch==="＆"){ push("앤",i,i+1); i++; continue; }
   /* 영문은 한글 이름으로 (AI=에이아이) */
-    if(/[a-zA-Z]/.test(ch)){ const conv=LM[ch.toUpperCase()]||""; if(conv) push(conv,i,i+1); i++; continue; }
+    if(/[a-zA-Z]/.test(ch)){
+      let acroHit=false;
+      for(const [en,ko] of ACRONYMS){
+        if(s.slice(i,i+en.length).toUpperCase()===en && !/[a-zA-Z]/.test(s[i+en.length]||"")){
+          push(ko,i,i+en.length); i+=en.length; acroHit=true; break;
+        }
+      }
+      if(acroHit) continue;
+      const conv=LM[ch.toUpperCase()]||""; if(conv) push(conv,i,i+1); i++; continue;
+    }
     if(/[가-힣ㄱ-ㅎ]/.test(ch)){ push(ch,i,i+1); i++; continue; }
     i++;   /* 기호·문장부호는 제외 */
   }
@@ -1960,6 +1977,9 @@ function normMap(s){
     }
   };
   REP.forEach(([a,b])=>applyRep(a,b));
+  /* 글자별로 읽은 한글 약어(엔에이티오)를 통 읽기(나토)로 통일 — 어느 쪽으로 쳐도 정답 */
+  const ACRO_ALIAS=[["엔에이티오","나토"],["유앤아이씨이에프","유니세프"],["유앤이에스씨오","유네스코"],["오피이씨","오펙"],["에프아이에프에이","피파"],["엔에이에스에이","나사"],["에이에스이에이엔","아세안"],["에이피이씨","아펙"],["케이오에스피아이","코스피"],["케이오에스디에이큐","코스닥"],["케이아이에이","기아"]];
+  ACRO_ALIAS.forEach(([a,b])=>applyRep(a,b));
   return {t:chars.join(""), sp, oi, oe, src:s};
 }
 function norm4score(s){ return normMap(s).t; }
@@ -2195,6 +2215,7 @@ function _gradeAllInner(){
     });
   }
   if(typeof collectErrors === "function") collectErrors(R.marks, R.mT);
+  gradedToBack = true;   /* 채점 완료 — 뒤로가기 시 게시글 리스트로 */
 }
 /* ── 틀린문장 다시치기: 틀린 문장만 모아 실제 테스트와 동일하게 속도에 맞춰 재시험 ── */
 let wrongSents=[], retryMode=null, retryIdx=0, retryTarget="", inRetry=false, firstResult=null;
@@ -2502,6 +2523,7 @@ function gradeRetry(){
   msg.innerHTML = html;
   /* 다시치기 결과도 취약 글자·단어장에 자동 집계 */
   if(typeof collectErrors === "function") collectErrors(R.marks, R.mT);
+  gradedToBack = true;   /* 채점 완료 — 뒤로가기 시 게시글 리스트로 */
 }
 /* ── 스크립트 규격화: 괄호안 생략 + 최대 1,100자(공백 제외)로 축소 ── */
 function fitBody(raw){
