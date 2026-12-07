@@ -3785,6 +3785,8 @@ document.addEventListener("keydown", ev=>{
 /* ── 자동집계 완성: 매일 새벽 자동수집된 사설(data/*.json)을 사이트에 자동 반영 ── */
 (async function pullDailyEditorials(){
   _mainReload=pullDailyEditorials;
+  /* Pages 배포가 늦거나 실패해도 오늘자 자료가 보이도록 저장소 원본(raw) 폴백 경로를 둔다 */
+  const RAW_BASE="https://raw.githubusercontent.com/joseeyco/soridam/main/";
   const days=[];
   for(let k=0;k<120;k++){ const d=new Date(); d.setDate(d.getDate()-k); days.push(fmtDate(d)); }
   const got=[];
@@ -3794,9 +3796,17 @@ document.addEventListener("keydown", ev=>{
                  : READ_TYPE==="column" ? "data/column/"+dt+".json"
                  : READ_TYPE==="briefing" ? "data/briefing/"+dt+".json"
                  : "data/"+dt+".json";
-      const r = await fetch(path, {cache:"no-store"});
-      if(!r.ok) return;
-      const j = await r.json();
+      let j = null;
+      try{
+        const r = await fetch(path, {cache:"no-store"});
+        if(r.ok) j = await r.json();
+      }catch(e){ /* 배포본 없음/네트워크 오류 → 아래 raw 폴백 */ }
+      if(!j){
+        /* 1차: 같은 사이트의 data/... → 실패(404·5xx)하면 2차: raw.githubusercontent.com 원본 */
+        const r2 = await fetch(RAW_BASE + path + "?t=" + Date.now(), {cache:"no-store"});
+        if(!r2.ok) return;
+        j = await r2.json();
+      }
       (j.picked||[]).forEach(p=>{
         const bodyTxt = String(p.body || p.text || "");
         if(!p || !p.title || !bodyTxt) return;
@@ -3848,6 +3858,7 @@ document.addEventListener("keydown", ev=>{
   resetAll(); updateFootStat();
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
