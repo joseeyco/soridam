@@ -45,6 +45,34 @@ def bing_pool(queries, tfilter, max_age_h=24*7):
 def is_column(t): return bool(re.search(r"\[(기고|칼럼|논설|시론)\]|[【(](기고|칼럼|논설)", t)) or bool(re.search(r"(기고|칼럼|논설)\s*[·:]", t))
 def is_speech(t): return bool(re.search(r"(연설|축사|석학|기자회견)[^가-힣]{0,6}전문|전문[^가-힣]{0,6}(연설|축사)", t))
 
+# v5 축사 전문 발췌 — "무역의날 축사 전문" 유입 사고(2026-12-07) 대응
+# 제목에 '축사 전문'이 붙은 글은 기자 보도(해라체·보도 동사) + 전문 부록(합쇼체) 구조일 수 있다.
+# 보도 부분이 확인될 때만 실제 축사·연설 본문만 발췌하고, 정상 연설체는 원문 그대로 유지한다.
+_HAP = re.compile(r"(습니다|합니다|입니다|합시다|십시오|바랍니다|전합니다)[.!?]*[\"”’'」)]*$")
+_REPORT = re.compile(r"(밝혔다|말했다|강조했다|전했다|덧붙였다|설명했다|언급했다|밝히면서|수상했다|받았다|기념식에서는|축하한다)")
+_MARKER = re.compile(r"^(아래는|이하(는)?).{0,30}(전문|축사|연설|발언)")
+_SENT = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"”’'」)])\s+")
+
+def _hap_ratio(t):
+    sents=[s.strip() for s in _SENT.split(t) if s.strip()]
+    return (sum(1 for s in sents if _HAP.search(s))/len(sents)) if sents else 0.0
+
+def speech_fulltext(body):
+    """보도 기사에 덧붙은 축사·연설 전문이면 본문만 발췌. 그 외엔 (원문, 발췌여부) 반환."""
+    paras=[p.strip() for p in str(body).split("\n") if p.strip()]
+    if len(paras)<2: return str(body), False
+    r=[_hap_ratio(p) for p in paras]
+    for i in range(1,len(paras)):
+        if r[i]>=0.5 and _hap_ratio("\n".join(paras[i:]))>=0.7:
+            head="\n".join(paras[:i])
+            if len(_REPORT.findall(head))>=2:      # 머리가 기자 보도일 때만 발췌
+                tail=paras[i:]
+                if _MARKER.match(tail[0]) and len(tail)>1:
+                    tail=tail[1:]                  # '아래는 축사 전문' 안내줄 제거
+                return "\n".join(tail), True
+            return str(body), False
+    return str(body), False
+
 def body_hash(b):
     return hashlib.sha1(' '.join(str(b).split()).encode()).hexdigest()[:16]
 
@@ -127,6 +155,11 @@ def pick_many(kind, queries, tfilter, count=PICK, min_chars=700):
             txt=ce.extract_text(c['url'], dom)
             if not txt: continue
             txt=ce.strip_annotations(txt)
+            cut=False
+            if kind=='speech':
+                txt,cut=speech_fulltext(txt)     # v5: 보도+전문 부록이면 축사·연설 본문만 발췌
+                # 짧은 축사 예외: 전문만 발췌한 것은 300자 이상이면 수용 (일반 후보는 기존 700자 하한 유지)
+                if ce.nospace(txt) < (300 if cut else min_chars): continue
             orig=ce.nospace(txt)
             if orig<min_chars: continue
             fitted,exc=(ce.fit_length(txt) if orig>=1090 else (txt,False))
@@ -163,9 +196,69 @@ def count_today(kind):
 def remaining(kind):
     return max(0, PICK - count_today(kind))
 
-# 2순위 — 인터넷 수집으로 부족분만 채움 (연설체·논설체 각 5편 유지)
+# v5 1순위 — 대통령실 연설문 자료실 (president.go.kr/speeches). 무조건 여기 먼저, 모자란 것만 인터넷 수집.
+PRES_FORM={'pageNo':'1','pagePerCnt':'10','MENU_CD':'puvIc0NF','CONTENTS_CD':'vqNUjDNc',
+           'pSiteNo':'2','pBoardSeq':'12','SHORT_URL':'speeches'}
+
+def _president_body(d):
+    """자료실 상세 페이지에서 연설 전문(div.txtArea) 추출 — <p> 단위 낭독체 줄바꿈 보존, 이미지 블록 제외."""
+    out=[]
+    for m in re.finditer(r'<div class="txtArea"[^>]*>(.*?)</div>', d, re.S):
+        seg=m.group(1)
+        if "<img" in seg: continue                     # 기념사진 등 이미지 블록 제외
+        for p in re.findall(r"<p[^>]*>(.*?)</p>", seg, re.S):
+            t=re.sub(r"<[^>]+>","",p).replace("&nbsp;"," ").strip()
+            if t and not t.startswith("<"): out.append(t)
+    return "\n".join(out)
+
+def collect_president(count):
+    """대통령 자료실에서 최신 연설·축사 전문 count 편 수집. 추가 편수 반환."""
+    outdir=OUT['speech']; os.makedirs(outdir, exist_ok=True)
+    prev=prev_seen(outdir)
+    today=ce.TODAY.strftime('%Y-%m-%d')
+    path=f"{outdir}/{today}.json"
+    data=json.load(open(path,encoding='utf-8')) if os.path.exists(path) else {'date':today,'type':'speech','criteria':'대통령 자료실 1순위 · 인터넷 수집은 부족분만 · 700~1,090자(공백 제외, 짧은 축사 전문은 300자 이상 수용) · 일 5편 · 과거 수집분 중복 금지','picked':[]}
+    params=urllib.parse.urlencode(PRES_FORM)
+    try:
+        d=ce.fetch(f"https://www.president.go.kr/ajaxf/frBoard/bbsViewGalleryList.do?{params}").decode("utf-8","replace")
+        rows=json.loads(d).get("data",{}).get("list",[])
+    except Exception as e:
+        print(f"  대통령 자료실 조회 실패: {e}", file=sys.stderr); return 0
+    added=0
+    for row in rows:
+        if added>=count: break
+        cd=str(row.get("BBS_CD") or "").strip()
+        subj=re.sub(r"\s+"," ",(row.get("SUBJECT") or "").strip())
+        if not cd or not subj: continue
+        url=f"https://www.president.go.kr/speeches/{cd}"     # 상세 페이지 경로 (목록의 CONTENTS는 ~460자 미리보기)
+        if ('u',ce.norm_url(url)) in prev or ('t',ce.title_key(subj)) in prev: continue
+        try:
+            page_raw=ce.fetch(url).decode("utf-8","replace")
+            txt=_president_body(page_raw)                 # 상세 페이지의 연설 전문
+        except Exception as e:
+            print(f"  자료실 상세 조회 실패({cd}): {e}", file=sys.stderr); txt=""
+        if not txt:                                       # 상세 실패 시 목록 미리보기라도 사용
+            txt=re.sub(r"<[^>]+>"," ",str(row.get("CONTENTS") or "")).strip()
+            if not txt: continue
+        txt,cut=speech_fulltext(txt)
+        n=ce.nospace(txt)
+        if n<300: continue          # 조각 방지 하한 — 짧은 축사 전문도 300자 이상일 때만
+        entry={'no':len(data['picked'])+1,'date':today,'title':ce.clean_title(subj),'chars':n,'orig_chars':n,
+               'excerpted':False,'relaxed':False,'bhash':body_hash(txt),
+               'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':None,'url':url,'body':txt,'type':'speech'}
+        data['picked'].append(entry)
+        prev.add(('u',ce.norm_url(url))); prev.add(('t',ce.title_key(subj))); prev.add(('h',body_hash(txt)))
+        json.dump(data, open(path,'w',encoding='utf-8'), ensure_ascii=False, indent=1)
+        added+=1
+        print(f"대통령자료실 OK ({added}/{count}): {entry['title'][:44]} ({n}자)", flush=True)
+        time.sleep(0.5)
+    return added
+
+# 2순위 — 대통령 자료실을 먼저 채우고, 그래도 부족한 만큼만 인터넷 수집 (연설체·논설체 각 5편 유지)
 need_c, need_s = remaining('column'), remaining('speech')
+n_pres = collect_president(need_s) if need_s else 0
+need_s = remaining('speech')       # 자료실에서 채운 만큼 재계산
 n_c = pick_many('column', ['"[기고]" site:{d}','"[칼럼]" site:{d}','"[논설]" site:{d}'], is_column, count=need_c) if need_c else count_today('column')
 n_s = pick_many('speech', ['"연설" site:{d} 전문','"축사" site:{d} 전문','전문 site:{d} 연설','석학강연 site:{d}'], is_speech, count=need_s) if need_s else count_today('speech')
-print(f"총 수집: 연설체 {n_s}편 · 논설체 {n_c}편 (배포자료 {n_priority}편 포함)", flush=True)
-sys.exit(0 if (n_c>0 or n_s>0 or n_priority>0) else 1)
+print(f"총 수집: 연설체 {n_s}편(대통령자료실 {n_pres}편 포함) · 논설체 {n_c}편 · 배포자료 {n_priority}편", flush=True)
+sys.exit(0 if (n_c>0 or n_s>0 or n_priority>0 or n_pres>0) else 1)
