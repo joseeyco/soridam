@@ -1,18 +1,31 @@
 # -*- coding: utf-8 -*-
-"""연설체·논설체 수집기 v3 — 각 매일 5편
-1순위: 배포 자료(data/extra_sources.json — 기출 지문+오디오) · 2순위: 인터넷 수집
-출처(src)는 데이터에 기록하지 않고, 중복은 제목·URL·본문해시 3중 검사
-기준: 속기 기출 스타일 · 최신 논설문 · 700~1,090자(공백 제외) · 일 5편 · 과거 수집분 중복 금지
-논설체: 각 신문사의 [기고]/[칼럼]/[논설] (Bing News RSS) — 유형별 혼입 방지를 위해 연설체는 수집하지 않음"""
+"""연설체·논설체 수집기 v6 — 연설체 일 10편 · 사용자 지정 6단계 우선순위
+
+연설문(연설체) 추출 기준 (2026-12-08 지정, 하루 10편):
+  0순위 배포 자료     data/extra_sources.json (기출 지문+오디오) — 기존 1순위 유지
+  1순위 당일 등록분   대통령자료실(president.go.kr/speeches)에서 당일(WRITE_DT 기준 KST) 올라온 연설문
+  2순위 제외 이력     대통령자료실 최근 등록분 중 아직 수집되지 않은(과거에 제외됐던) 연설문
+  3순위 당일 기사     당일(24시간 이내) 기사에 연설 전문이 실린 경우 — 연설 전문만 발췌
+  4순위 역대 대통령   대통령기록관(pa.go.kr 연설기록)에서 김영삼·김대중·노무현·문재인을
+                      날짜 로테이션으로 고르게 추출
+  5순위 나머지 대통령 대통령기록관의 나머지 대통령 연설문 — 당일 주제 중복을 피해 최대한 다양하게
+논설체: 기존과 동일(일 5편). 출처(src)는 데이터에 기록하지 않는다 (기존 원칙 유지).
+"""
 import os, re, json, sys, time, glob as g
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 import collect_editorials as ce
 from email.utils import parsedate_to_datetime
 from datetime import timedelta
-import urllib.parse, html as H, hashlib
+import urllib.parse, urllib.request, html as H, hashlib, ssl, random
 
 OUT={'speech':'data/speech','column':'data/column'}
+PICKS={'speech':10, 'column':5}   # 연설체 10편(변경) · 논설체 5편(유지)
+
+CRITERIA=('연설문 일 10편 · 우선순위: 배포자료 → 대통령자료실 당일 등록분 → 대통령자료실 최근 미수집분 → '
+          '당일 기사 연설 전문만 발췌 → 대통령기록관 김영삼·김대중·노무현·문재인 로테이션 → '
+          '나머지 대통령(주제 다양화) · 인터넷 기사 700~1,090자(공백 제외), '
+          '자료실·기록관 전문은 300자 이상 전문 수용 · 과거 수집분 중복 금지')
 
 def bing_pool(queries, tfilter, max_age_h=24*7):
     seen,out=set(),[]
@@ -89,7 +102,7 @@ def prev_seen(outdir):
     return prev
 
 
-# ── 배포 자료 1순위 수집 (기출 지문 + 오디오) ─────────────────
+# ── 배포 자료 0순위 수집 (기출 지문 + 오디오) ─────────────────
 SRC_FILE = 'data/extra_sources.json'   # [{"kind":"speech|column","title":"...","body":"지문 원문","audio":"https://.../a.mp3","url":"","pub":""}]
 def load_extra_sources():
     if not os.path.exists(SRC_FILE): return []
@@ -122,7 +135,7 @@ def collect_priority():
             continue   # 중복 — 수집하지 않음
         outdir=OUT[kind]; os.makedirs(outdir, exist_ok=True)
         path=f"{outdir}/{today}.json"
-        data=json.load(open(path,encoding='utf-8')) if os.path.exists(path) else {'date':today,'type':kind,'criteria':'배포 자료 1순위 · 인터넷 수집 2순위 · 일 5편 · 중복 금지','picked':[]}
+        data=json.load(open(path,encoding='utf-8')) if os.path.exists(path) else {'date':today,'type':kind,'criteria':CRITERIA,'picked':[]}
         n=len(data['picked'])+1
         nch=ce.nospace(body)
         entry={'no':n,'date':today,'title':ce.clean_title(title),'chars':nch,'orig_chars':nch,
@@ -141,62 +154,10 @@ def collect_priority():
         print(f"배포자료 OK: {kind} '{title[:40]}' ({nch}자){' + 오디오' if entry.get('audio') else ''}", flush=True)
     return added
 
-PICK = 5  # 하루 수집 편수
 
-def pick_many(kind, queries, tfilter, count=PICK, min_chars=700):
-    outdir=OUT[kind]; os.makedirs(outdir, exist_ok=True)
-    prev=prev_seen(outdir)
-    picked=[]
-    for name,dom in ce.OUTLETS.items():
-        if len(picked)>=count: break
-        for c in bing_pool([q.format(d=dom) for q in queries], tfilter):
-            if len(picked)>=count: break
-            if ('u',ce.norm_url(c['url'])) in prev or ('t',ce.title_key(c['title'])) in prev: continue
-            txt=ce.extract_text(c['url'], dom)
-            if not txt: continue
-            txt=ce.strip_annotations(txt)
-            cut=False
-            if kind=='speech':
-                txt,cut=speech_fulltext(txt)     # v5: 보도+전문 부록이면 축사·연설 본문만 발췌
-                # 짧은 축사 예외: 전문만 발췌한 것은 300자 이상이면 수용 (일반 후보는 기존 700자 하한 유지)
-                if ce.nospace(txt) < (300 if cut else min_chars): continue
-            orig=ce.nospace(txt)
-            if orig<min_chars: continue
-            fitted,exc=(ce.fit_length(txt) if orig>=1090 else (txt,False))
-            if not fitted: continue
-            n=ce.nospace(fitted)
-            entry={'no':len(picked)+1,'date':ce.TODAY.strftime('%Y-%m-%d'),'title':ce.clean_title(c['title']),
-                   'chars':n,'orig_chars':orig,'excerpted':exc,'relaxed':False,'bhash':body_hash(fitted),
-                   'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':c['pub'],'url':c['url'],'body':fitted,'type':kind}
-            picked.append(entry)
-            prev.add(('u',ce.norm_url(c['url']))); prev.add(('t',ce.title_key(c['title']))); prev.add(('h',body_hash(fitted)))
-            print(f"{kind} OK ({len(picked)}/{count}): [{name}] {entry['title'][:44]} ({n}자)", flush=True)
-            break  # 신문사당 1편 — 다양한 매체의 논설문이 고루 수집되도록
-        time.sleep(0.6)
-    if not picked:
-        print(f"{kind} FAIL: 기준에 맞는 후보 없음", file=sys.stderr, flush=True)
-        return 0
-    today=ce.TODAY.strftime('%Y-%m-%d')
-    out={'date':today,'type':kind,
-         'criteria':'속기 기출 스타일 · 최신 논설문 · 700~1,090자(공백 제외) · 일 5편 · 과거 수집분 중복 금지',
-         'picked':picked}
-    json.dump(out, open(f"{outdir}/{today}.json",'w',encoding='utf-8'), ensure_ascii=False, indent=1)
-    print(f"{kind} 저장: {outdir}/{today}.json ({len(picked)}편)", flush=True)
-    return len(picked)
-
-# 1순위 — 배포 자료(기출 지문·오디오)
-n_priority = collect_priority()
-
-def count_today(kind):
-    p=f"{OUT[kind]}/{ce.TODAY.strftime('%Y-%m-%d')}.json"
-    if not os.path.exists(p): return 0
-    try: return len(json.load(open(p,encoding='utf-8')).get('picked',[]))
-    except Exception: return 0
-
-def remaining(kind):
-    return max(0, PICK - count_today(kind))
-
-# v5 1순위 — 대통령실 연설문 자료실 (president.go.kr/speeches). 무조건 여기 먼저, 모자란 것만 인터넷 수집.
+# ── 1·2순위 — 대통령 자료실 (president.go.kr/speeches) ─────────
+# 1순위: 당일(WRITE_DT KST) 등록분 → 2순위: 최근 등록분 중 아직 미수집(과거 제외) 내역.
+# 과거 수집분과 중복되지 않는 목록 최신순 항목이 곧 '제외 이력' 후보다.
 PRES_FORM={'pageNo':'1','pagePerCnt':'10','MENU_CD':'puvIc0NF','CONTENTS_CD':'vqNUjDNc',
            'pSiteNo':'2','pBoardSeq':'12','SHORT_URL':'speeches'}
 
@@ -211,19 +172,37 @@ def _president_body(d):
             if t and not t.startswith("<"): out.append(t)
     return "\n".join(out)
 
-def collect_president(count):
-    """대통령 자료실에서 최신 연설·축사 전문 count 편 수집. 추가 편수 반환."""
-    outdir=OUT['speech']; os.makedirs(outdir, exist_ok=True)
-    prev=prev_seen(outdir)
+def _open_today(outdir, kind):
     today=ce.TODAY.strftime('%Y-%m-%d')
     path=f"{outdir}/{today}.json"
-    data=json.load(open(path,encoding='utf-8')) if os.path.exists(path) else {'date':today,'type':'speech','criteria':'대통령 자료실 1순위 · 인터넷 수집은 부족분만 · 700~1,090자(공백 제외, 짧은 축사 전문은 300자 이상 수용) · 일 5편 · 과거 수집분 중복 금지','picked':[]}
+    if os.path.exists(path):
+        try: return path, json.load(open(path,encoding='utf-8'))
+        except Exception as e:
+            print(f'  오늘자 파일 파싱 실패, 새로 시작: {e}', file=sys.stderr)
+    return path, {'date':today,'type':kind,'criteria':CRITERIA,'picked':[]}
+
+def _day_profiles(data):
+    """오늘 이미 뽑은 지문들의 주제 프로필 — 당일 주제 다양화 판정에 재사용."""
+    profs=[]
+    for p in data.get('picked',[]):
+        try: profs.append(ce.topic_profile(p.get('title',''), p.get('body','')))
+        except Exception: pass
+    return profs
+
+def collect_president(count):
+    """대통령 자료실에서 연설·축사 전문 count 편 수집. 당일 등록분을 먼저 담는다. 추가 편수 반환."""
+    outdir=OUT['speech']; os.makedirs(outdir, exist_ok=True)
+    prev=prev_seen(outdir)
+    path, data=_open_today(outdir, 'speech')
+    today=ce.TODAY.strftime('%Y-%m-%d')
     params=urllib.parse.urlencode(PRES_FORM)
     try:
         d=ce.fetch(f"https://www.president.go.kr/ajaxf/frBoard/bbsViewGalleryList.do?{params}").decode("utf-8","replace")
         rows=json.loads(d).get("data",{}).get("list",[])
     except Exception as e:
         print(f"  대통령 자료실 조회 실패: {e}", file=sys.stderr); return 0
+    # 1순위(당일 등록) 먼저 — 안정 정렬로 각 그룹 내 기존(최신순) 순서 유지
+    rows.sort(key=lambda r: 0 if str(r.get("WRITE_DT") or "").startswith(today) else 1)
     added=0
     for row in rows:
         if added>=count: break
@@ -254,11 +233,193 @@ def collect_president(count):
         time.sleep(0.5)
     return added
 
-# 2순위 — 대통령 자료실을 먼저 채우고, 그래도 부족한 만큼만 인터넷 수집 (연설체·논설체 각 5편 유지)
-need_c, need_s = remaining('column'), remaining('speech')
-n_pres = collect_president(need_s) if need_s else 0
-need_s = remaining('speech')       # 자료실에서 채운 만큼 재계산
-n_c = pick_many('column', ['"[기고]" site:{d}','"[칼럼]" site:{d}','"[논설]" site:{d}'], is_column, count=need_c) if need_c else count_today('column')
-n_s = pick_many('speech', ['"연설" site:{d} 전문','"축사" site:{d} 전문','전문 site:{d} 연설','석학강연 site:{d}'], is_speech, count=need_s) if need_s else count_today('speech')
-print(f"총 수집: 연설체 {n_s}편(대통령자료실 {n_pres}편 포함) · 논설체 {n_c}편 · 배포자료 {n_priority}편", flush=True)
-sys.exit(0 if (n_c>0 or n_s>0 or n_priority>0 or n_pres>0) else 1)
+
+# ── 4·5순위 — 대통령기록관(pa.go.kr) 연설기록 (역대 대통령 전문 9,683건) ──
+# 목록 API(mList.do)의 응답에 연설 전문(artcont)이 포함되므로 상세 페이지 방문 없이 수집된다.
+PA_LIST='https://www.pa.go.kr/portal/research/speech/mList.do'
+PA_VIEW='https://www.pa.go.kr/research/contents/speech/index.jsp?spMode=view&catid=c_pa02062&artid='
+PA_MAIN=['김영삼','김대중','노무현','문재인']                                    # 4순위 — 고르게 추출
+PA_OTHER=['박정희','전두환','노태우','이승만','최규하','이명박','박근혜']        # 5순위 — 주제 다양화
+
+def _pa_fetch(url, data=None, timeout=30):
+    """pa.go.kr 전용 fetch — 기존 ce.fetch 실패 시 SSL 검증 완화로 재시도(구형 인증서 대비)."""
+    try:
+        return ce.fetch(url, timeout)
+    except Exception:
+        pass
+    ctx=ssl.create_default_context(); ctx.check_hostname=False; ctx.verify_mode=ssl.CERT_NONE
+    last=None
+    for i in range(3):
+        try:
+            req=urllib.request.Request(url, data=data, headers={"User-Agent":ce.UA, "Accept-Language":"ko-KR,ko;q=0.9"})
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+                return r.read()
+        except Exception as e:
+            last=e; time.sleep(1.5*(i+1))
+    raise last
+
+def _pa_pool(name):
+    """대통령 1명의 연설기록 1페이지(20건) — 페이지는 날짜 시드로 무작위 선택해 날짜별로 다양한 회차가 오게."""
+    payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':'1','damPst':name}).encode()
+    j=json.loads(_pa_fetch(PA_LIST, data=payload).decode('utf-8','replace'))
+    pages=int((j.get('paginationInfo') or {}).get('totalPageCount') or 1) or 1
+    page=random.Random(f"{ce.TODAY.strftime('%Y%m%d')}-{name}").randint(1, min(pages, 80))
+    if page!=1:
+        payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':str(page),'damPst':name}).encode()
+        j=json.loads(_pa_fetch(PA_LIST, data=payload).decode('utf-8','replace'))
+    return j.get('resultList',[]) or []
+
+def _pa_body(ac):
+    """기록관 전문 정제: 태그 제거 → 한자 괄호·기호 정리 → 한자/영문 표기 통일(사설 수집기와 동일 기준)."""
+    t=str(ac or '')
+    t=re.sub(r'<br\s*/?>', '\n', t, flags=re.I)
+    t=re.sub(r'<[^>]+>',' ',t)
+    t=H.unescape(t)
+    t=ce.strip_annotations(t)
+    t=ce.normalize_text(t)
+    lines=[re.sub(r'[ \t]{2,}',' ',l).strip() for l in t.split('\n')]
+    return '\n'.join(l for l in lines if l).strip()
+
+def collect_pa(count, presidents, enforce_topic=True):
+    """대통령기록관 연설기록 수집. 날짜 로테이션으로 대통령을 골고루, (enforce_topic 시)
+    오늘 이미 뽑은 지문과 주제가 겹치는 것은 건너뛴다. (추가 편수, 프로필) 반환."""
+    added=0
+    if count<=0: return added
+    outdir=OUT['speech']; os.makedirs(outdir, exist_ok=True)
+    prev=prev_seen(outdir)
+    path, data=_open_today(outdir, 'speech')
+    today=ce.TODAY.strftime('%Y-%m-%d')
+    profiles=_day_profiles(data)
+
+    offset=ce.TODAY.timetuple().tm_yday % len(presidents)   # 날짜 로테이션 — 요일마다 시작 대통령이 달라져 고르게
+    order=presidents[offset:]+presidents[:offset]
+    pools={}
+    for name in order:
+        try: pools[name]=_pa_pool(name)
+        except Exception as e:
+            print(f'  기록관 조회 실패({name}): {e}', file=sys.stderr); pools[name]=[]
+        time.sleep(0.5)
+
+    def fill(check_topic):
+        nonlocal added
+        progressed=True
+        while added<count and progressed:
+            progressed=False
+            for name in order:                      # 라운드 로빈 — 한 바퀴에 대통령별 1편씩
+                if added>=count: break
+                pool=pools.get(name) or []
+                while pool:
+                    rec=pool.pop(0)
+                    subj=re.sub(r'\s+',' ',str(rec.get('artsubject') or '').strip())
+                    ac=rec.get('artcont')
+                    if not subj or not ac: continue
+                    url=PA_VIEW+str(rec.get('artid') or '').strip()
+                    if ('u',ce.norm_url(url)) in prev or ('t',ce.title_key(subj)) in prev: continue
+                    txt=_pa_body(ac)
+                    n=ce.nospace(txt)
+                    if n<300: continue              # 자료실과 동일 하한 — 전문 수용
+                    prof=ce.topic_profile(ce.clean_title(subj), txt)
+                    if check_topic and any(ce.same_topic(prof,p) for p in profiles): continue
+                    sd=str(rec.get('speechDate') or '')
+                    m=re.match(r'(\d{8})', sd)
+                    pub=f'{m.group(1)[:4]}-{m.group(1)[4:6]}-{m.group(1)[6:8]}' if m else None
+                    entry={'no':len(data['picked'])+1,'date':today,'title':ce.clean_title(subj),'chars':n,'orig_chars':n,
+                           'excerpted':False,'relaxed':False,'bhash':body_hash(txt),
+                           'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':pub,'url':url,'body':txt,'type':'speech'}
+                    data['picked'].append(entry)
+                    profiles.append(prof)
+                    prev.add(('u',ce.norm_url(url))); prev.add(('t',ce.title_key(subj))); prev.add(('h',body_hash(txt)))
+                    json.dump(data, open(path,'w',encoding='utf-8'), ensure_ascii=False, indent=1)
+                    added+=1; progressed=True
+                    print(f"기록관({name}) OK ({added}/{count}): {entry['title'][:40]} ({n}자)", flush=True)
+                    break
+
+    fill(enforce_topic)      # 1차 — 주제 다양화 유지
+    if added<count and enforce_topic:
+        fill(False)          # 2차 — 주제 중복 허용(과거 중복·짧은 전문 제외는 유지)
+    return added
+
+
+# ── 3순위 — 인터넷 기사 속 연설 전문 (기존 로직 + 당일 제한 + 병합 저장) ──
+def pick_many(kind, queries, tfilter, count, min_chars=700, max_age_h=24*7):
+    outdir=OUT[kind]; os.makedirs(outdir, exist_ok=True)
+    prev=prev_seen(outdir)
+    path, data=_open_today(outdir, kind)
+    picked=data['picked']                       # 당일 앞 단계(자료실·배포자료) 분과 병합
+    start=len(picked)
+    for name,dom in ce.OUTLETS.items():
+        if len(picked)-start>=count: break
+        for c in bing_pool([q.format(d=dom) for q in queries], tfilter, max_age_h=max_age_h):
+            if len(picked)-start>=count: break
+            if ('u',ce.norm_url(c['url'])) in prev or ('t',ce.title_key(c['title'])) in prev: continue
+            txt=ce.extract_text(c['url'], dom)
+            if not txt: continue
+            txt=ce.strip_annotations(txt)
+            cut=False
+            if kind=='speech':
+                txt,cut=speech_fulltext(txt)     # 보도+전문 부록이면 축사·연설 본문만 발췌
+                # 짧은 축사 예외: 전문만 발췌한 것은 300자 이상이면 수용 (일반 후보는 기존 700자 하한 유지)
+                if ce.nospace(txt) < (300 if cut else min_chars): continue
+            orig=ce.nospace(txt)
+            if orig<min_chars: continue
+            fitted,exc=(ce.fit_length(txt) if orig>=1090 else (txt,False))
+            if not fitted: continue
+            n=ce.nospace(fitted)
+            entry={'no':len(picked)+1,'date':ce.TODAY.strftime('%Y-%m-%d'),'title':ce.clean_title(c['title']),
+                   'chars':n,'orig_chars':orig,'excerpted':exc,'relaxed':False,'bhash':body_hash(fitted),
+                   'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':c['pub'],'url':c['url'],'body':fitted,'type':kind}
+            picked.append(entry)
+            prev.add(('u',ce.norm_url(c['url']))); prev.add(('t',ce.title_key(c['title']))); prev.add(('h',body_hash(fitted)))
+            print(f"{kind} OK ({len(picked)-start}/{count}): [{name}] {entry['title'][:44]} ({n}자)", flush=True)
+            break  # 신문사당 1편 — 다양한 매체의 논설문이 고루 수집되도록
+        time.sleep(0.6)
+    if len(picked)-start<=0:
+        print(f"{kind} FAIL: 기준에 맞는 후보 없음", file=sys.stderr, flush=True)
+        return 0
+    data['criteria']=CRITERIA
+    json.dump(data, open(path,'w',encoding='utf-8'), ensure_ascii=False, indent=1)
+    print(f"{kind} 저장: {path} (오늘 총 {len(picked)}편)", flush=True)
+    return len(picked)-start
+
+
+def count_today(kind):
+    p=f"{OUT[kind]}/{ce.TODAY.strftime('%Y-%m-%d')}.json"
+    if not os.path.exists(p): return 0
+    try: return len(json.load(open(p,encoding='utf-8')).get('picked',[]))
+    except Exception: return 0
+
+def remaining(kind):
+    return max(0, PICKS[kind] - count_today(kind))
+
+
+def main():
+    # 0순위 — 배포 자료(기출 지문·오디오)
+    n_priority = collect_priority()
+
+    # 1·2순위 — 대통령자료실: 당일 등록분 우선, 이후 최근 등록분 중 미수집(제외 이력) 내역
+    need_s = remaining('speech')
+    n_pres = collect_president(need_s) if need_s else 0
+    need_s = remaining('speech')
+
+    # 3순위 — 당일(24시간 이내) 기사에 실린 연설 전문만 발췌
+    n_s = 0
+    if need_s:
+        n_s = pick_many('speech', ['"연설" site:{d} 전문','"축사" site:{d} 전문','전문 site:{d} 연설','석학강연 site:{d}'],
+                        is_speech, count=need_s, max_age_h=24)
+    need_s = remaining('speech')
+
+    # 4순위 — 과거 대통령 연설문: 김영삼·김대중·노무현·문재인 고르게(날짜 로테이션)
+    n_pa4 = collect_pa(need_s, PA_MAIN, enforce_topic=True) if need_s else 0
+    need_s = remaining('speech')
+
+    # 5순위 — 나머지 대통령 연설문: 주제를 최대한 다양하게
+    n_pa5 = collect_pa(need_s, PA_OTHER, enforce_topic=True) if need_s else 0
+
+    n_c = count_today('column')
+    print(f"총 수집: 연설문 {n_pres+n_s+n_pa4+n_pa5}편(자료실 {n_pres} · 당일기사 {n_s} · 기록관(4인) {n_pa4} · 기록관(기타) {n_pa5}) · "
+          f"논설체 {n_c}편 · 배포자료 {n_priority}편", flush=True)
+    sys.exit(0 if (n_c>0 or n_s>0 or n_priority>0 or n_pres>0 or n_pa4>0 or n_pa5>0) else 1)
+
+
+if __name__ == '__main__':
+    main()
