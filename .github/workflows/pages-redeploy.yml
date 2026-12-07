@@ -1,0 +1,34 @@
+name: Pages 재배포
+
+# 브랜치 배포(Deploy from a branch) 방식에서 Pages 빌드를 수동/자동으로 다시 요청한다.
+# · Actions 탭 → 'Pages 재배포' → Run workflow : 수동 재배포 버튼
+# · 사설 자동수집 워크플로가 반영 실패를 감지하면 이 워크플로를 workflow_dispatch 로 호출한다
+on:
+  workflow_dispatch:
+
+permissions:
+  pages: write        # POST /repos/{owner}/{repo}/pages/builds 에 필요
+  contents: read
+
+concurrency:
+  group: pages-redeploy
+  cancel-in-progress: false
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pages 빌드 요청 (POST /pages/builds)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          if OUT=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" 2>&1); then
+            echo "Pages 빌드 요청 완료"
+            echo "$OUT"
+            exit 0
+          fi
+          echo "::error::Pages 빌드 요청 실패 — Settings > Pages 의 Source 가 'Deploy from a branch' 인지, 워크플로 권한에 pages: write 가 있는지 확인해 주세요."
+          echo "$OUT"
+          exit 1
