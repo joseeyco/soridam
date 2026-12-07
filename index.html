@@ -857,14 +857,9 @@ select.inp{font-weight:500}
     <div class="chart-2">
       <div class="chart-card">
         <h3>취약 글자 TOP</h3>
-        <div class="desc">2회 이상 반복해서 틀린 원문 글자 빈도 — 한 번 틀린 글자는 취약에 담지 않습니다</div>
+        <div class="desc">2회 이상 반복해서 틀린 원문 글자 빈도 — 앞·뒤 문맥 패턴까지 한 목록에서 확인합니다 · 한 번 틀린 글자는 취약에 담지 않습니다</div>
         <div class="bars" id="weakChart"></div>
       </div>
-    </div>
-    <div class="chart-card">
-      <h3>반복 취약 패턴</h3>
-      <div class="desc">2회 이상 틀린 글자의 앞·뒤 문맥 — 비슷한 패턴이 반복되는지 확인하세요</div>
-      <div id="weakPat"></div>
     </div>
       <div class="chart-card">
         <h3>혼동 자모 TOP</h3>
@@ -3367,23 +3362,17 @@ function renderStats(){
     if(!t.length) weakChart.innerHTML = `<div class="empty">2회 이상 틀린 취약 글자가 아직 없습니다 — 반복해서 틀린 글자부터 여기에 쌓입니다</div>`;
     else{
       const max = t[0][1].n;
-      weakChart.innerHTML = t.map(([k,v])=>`
-        <div class="bar-row">
+      /* 취약 글자 TOP + 앞·뒤 문맥 패턴을 한 목록에 통합 (요청: 두 섹션 병합) */
+      const top=o=>{const x=Object.entries(o||{}).sort((a,b)=>b[1]-a[1])[0];return x?`'${x[0]}'(${x[1]}회)`:null;};
+      weakChart.innerHTML = t.map(([k,v])=>{
+        const pre=top(v.pre), nxt=top(v.nxt);
+        const ctx=(pre||nxt)?`<div class="type-hint" style="margin:2px 0 8px">${pre?`앞 ${pre}`:""}${pre&&nxt?" · ":""}${nxt?`뒤 ${nxt}`:""} 위치에서 반복 틀림</div>`:"";
+        return `<div class="bar-row">
           <span class="bar-lbl">${esc(k)}</span>
           <span class="bar-track"><i class="bar-fill rose" style="width:${Math.max(4, v.n/max*100)}%"></i></span>
           <span class="bar-n">${v.n}회</span>
-        </div>`).join("");
-    }
-    /* 반복 취약 패턴: 앞·뒤 문맥이 비슷하게 반복되는지 표시 */
-    const pat=document.getElementById("weakPat");
-    if(pat){
-      const rows=t.map(([k,v])=>{
-        const top=o=>{const x=Object.entries(o||{}).sort((a,b)=>b[1]-a[1])[0];return x?`'${x[0]}'(${x[1]}회)`:null;};
-        const pre=top(v.pre), nxt=top(v.nxt);
-        if(!pre&&!nxt) return "";
-        return `<div class="type-hint" style="margin-top:4px"><b style="font-family:var(--mono)">${esc(k)}</b> — ${pre?`앞 ${pre}`:""}${pre&&nxt?" · ":""}${nxt?`뒤 ${nxt}`:""} 위치에서 반복 틀림</div>`;
+        </div>${ctx}`;
       }).join("");
-      pat.innerHTML = rows || `<div class="type-hint">반복 오답이 쌓이면 앞뒤 문맥 패턴이 표시됩니다</div>`;
     }
   }
   const conf = sGet("conf", {});
@@ -3744,18 +3733,29 @@ function updateFootStat(){
   el.textContent = `총 ${all.length}회 연습 · 평균 정확도 ${pct1(avg)}%`;
 }
 /* ── 키보드 단축키 ─────────────────── */
+/* 소리자바 속기 키보드: ㄴ+ㄹ 동시 입력이 띄어쓰기로 합쇼됨 — 실제 스페이스바 눌림과 구분한다 */
+const heldJamo=new Set(); let chordTs=0;
+document.addEventListener("keyup", ev=>{ heldJamo.delete(ev.key); });
 document.addEventListener("keydown", ev=>{
   const tag = (ev.target.tagName||"").toLowerCase();
   const typing = tag==="textarea" || tag==="input" || tag==="select";
+  /* 자모 키 추적: 서로 다른 자모가 겹쳐 눌리면(첫 자모를 떼기 전에 둘째 자모) 속기 코드 입력 */
+  if(typeof ev.key==="string" && /^[ㄱ-ㅎㅏ-ㅣ]$/.test(ev.key)){
+    if(heldJamo.size && !heldJamo.has(ev.key)) chordTs=Date.now();
+    heldJamo.add(ev.key);
+  }
   if(ev.key==="Escape"){
     const fv = document.getElementById("fullView");
     if(fv && fv.style.display==="flex"){ toggleFull(); return; }
     closeDrawers(); closeVocabTest(); return;
   }
-  /* 듣고치기: 스페이스 = 일시정지 / 다시 시작 (입력칸 포커스 중에도 동작) */
+  /* 듣고치기: 스페이스 = 일시정지 / 다시 시작 (입력칸 포커스 중에도 동작)
+     단, 속기 키보드의 ㄴ+ㄹ 합쇼로 만들어진 띄어쓰기는 일시정지하지 않는다 —
+     실제 스페이스바를 누른 경우에만 동작 */
   if(ev.code==="Space" && !ev.ctrlKey && !ev.metaKey && !ev.altKey){
+    const stenoChord = heldJamo.size>0 || (Date.now()-chordTs)<150;
     const tpH = document.getElementById("pageDetail");
-    if(tpH && tpH.classList.contains("show") && curTab==="hear" && playing){
+    if(!stenoChord && tpH && tpH.classList.contains("show") && curTab==="hear" && playing){
       ev.preventDefault();
       if(hearPaused) resumeHear(); else pauseHear();
       return;
@@ -3848,6 +3848,7 @@ document.addEventListener("keydown", ev=>{
   resetAll(); updateFootStat();
 })();
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
