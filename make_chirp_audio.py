@@ -296,7 +296,8 @@ def main():
     total = sum(os.path.getsize(f"{BASE}/{k}.opus") for k in man if os.path.exists(f"{BASE}/{k}.opus"))
     print(f"완료: 새로 {done}편 · 삭제 {removed}개 · manifest {len(man)}항목 · 전체 {total/1024/1024:.1f}MB")
     if todo and done == 0:
-        print("::error::낭독 오디오를 한 편도 만들지 못했습니다 — 위 실패 로그의 HTTP 코드를 확인하세요")
+        print("::error::낭독 오디오를 한 편도 만들지 못했습니다 — 위 실패 로그의 HTTP 코드를 확인하세요", flush=True)
+        sys.exit(1)   # 실패를 절대 조용히 넘기지 않는다 — run을 실패로 표시해 원인이 로그에 남게 한다
     print(f"이번 실행 사용 글자 수 {used:,}자 (월 무료 한도 1,000,000자)")
 
 
