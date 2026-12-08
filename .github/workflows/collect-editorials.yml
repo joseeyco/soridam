@@ -55,13 +55,28 @@ jobs:
           echo "3회 모두 실패 — 다음 단계는 계속 진행하고 작업은 실패로 표시"
           exit 1
 
-      - name: 논설체·연설체 수집 + 리넘버링 (collect_reads.py 가 둘 다 담당)
+      # v6 개편에서 논설체 수집 호출이 유실된 전례가 있으므로, 실패 시 최대 3회 재시도하고
+      # 그래도 안 되면 run을 실패로 표시한다(부분 수집분은 아래 커밋 단계에서 항상 저장).
+      - name: 논설체·연설체 수집 + 리넘버링 (실패 시 최대 3회 자동 재시도)
         if: always()
         run: |
-          if ! python collect_reads.py; then
-            echo "::error::논설체·연설체 수집 실패 — 사이트의 해당 유형 페이지가 그날 자료 없이 빈 채로 남습니다. 로그를 확인해 주세요."
+          ok=0
+          for i in 1 2 3; do
+            echo "── 논설체·연설체 수집 시도 $i/3 ──"
+            if python collect_reads.py; then
+              ok=1
+              break
+            fi
+            echo "논설체·연설체 수집 실패 (시도 $i/3)"
+            if [ "$i" -lt 3 ]; then
+              sleep $((i * 60))
+            fi
+          done
+          python renumber.py || echo "리넘버링 실패 — 계속 진행"
+          if [ "$ok" != "1" ]; then
+            echo "::error::논설체·연설체 수집 실패(3회 재시도 포함) — 위 로그의 'column FAIL' / 'bing err' 항목을 확인하세요."
+            exit 1
           fi
-          python renumber.py
 
       # WIF: 키 없이 GitHub OIDC 토큰으로 Google 인증 (조직 정책과 무관)
       - name: Google 인증 (Workload Identity Federation)
@@ -74,6 +89,7 @@ jobs:
       - name: 고품질 낭독 오디오 생성 (Google Chirp 3 HD · 월 100만 자 무료)
         if: always()
         run: |
+          set -o pipefail
           if [ -n "$GOOGLE_TTS_API_KEY" ]; then
             echo "인증: API 키"
           elif [ -n "$GCP_WIF_PROVIDER" ]; then
@@ -83,13 +99,18 @@ jobs:
             export GOOGLE_APPLICATION_CREDENTIALS=/tmp/tts-sa.json
             echo "인증: 서비스 계정 JSON"
           else
-            echo "::warning::Google 인증 시크릿 미등록 — Chirp 낭독 생성 건너뜀"
-            exit 0
+            echo "::error::Google 인증 시크릿이 하나도 등록되어 있지 않습니다 — 낭독 오디오가 생성되지 않습니다. Settings > Secrets 확인 후 GCP_WIF_PROVIDER 등을 등록하세요."
+            exit 1
           fi
-          python make_chirp_audio.py --keep-days 90 --max-chars 40000 || echo "::warning::Chirp 생성 실패 — 다음 실행에서 재시도"
+          # 실패를 절대 조용히 넘기지 않는다 — 전체 로그를 남기고 run을 실패로 표시한다.
+          if python make_chirp_audio.py --keep-days 90 --max-chars 40000 2>&1 | tee /tmp/chirp.log; then
+            echo "낭독 오디오 생성 성공"
+          else
+            echo "::error::낭독 오디오 생성 실패 — Google TTS API 응답 원문:"
+            tail -40 /tmp/chirp.log
+            exit 1
+          fi
 
-      # [skip ci] 태그 제거: 이 태그가 붙은 커밋은 Pages 배포(및 다른 워크플로)를 건너뛰게 한다.
-      # 과거 배포 무한루프 방지용이었으나, 지금은 배포 확정 요청을 아래 단계가 직접 하므로 불필요하고 위험하다.
       - name: 결과 커밋 (부분 수집분도 남긴다)
         if: always()
         run: |
@@ -99,9 +120,9 @@ jobs:
           git diff --cached --quiet && echo "변화 없음" || git commit -m "사설 수집+낭독오디오 $(date -u -d '+9 hours' +%Y-%m-%d)"
           git push
 
-      # ── 근본 해결부 ──
+      # ── 배포 확정부 ──
       # 종전 방식: 푸시가 레거시 Pages 빌드를 "우연히" 트리거하기를 기다렸다가, 5분 지나면 dispatch.
-      #   → 레거시 빌드는 startup_failure / 큐 지연이 잦아 이틀 연속 미노출 사태가 반복됐다.
+      #   → 레거시 빌드는 startup_failure / 큐 지연이 잦아 미노출 사태가 반복됐다.
       # 새 방식: 푸시 직후 Pages 빌드를 "확정적으로" 요청(POST /pages/builds)하고, 최대 10분
       #   동안 오늘자 파일이 실제로 공개 URL에 뜨는지까지 검증한다. 실패하면 run 자체를 실패로
       #   표시해 조용히 넘어가는 일이 없게 한다.
@@ -154,4 +175,5 @@ jobs:
 
       - name: 실패 요약
         if: failure()
-        run: echo "::warning::수집 또는 노출 검증에 실패했습니다. run 로그의 ::error:: 항목을 확인해 주세요."
+        run: |
+          echo "::warning::수집 또는 노출 검증에 실패했습니다. run 로그의 ::error:: 항목을 확인해 주세요."
