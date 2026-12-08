@@ -415,10 +415,18 @@ def main():
     # 5순위 — 나머지 대통령 연설문: 주제를 최대한 다양하게
     n_pa5 = collect_pa(need_s, PA_OTHER, enforce_topic=True) if need_s else 0
 
-    n_c = count_today('column')
+    # 논설체 일 5편 — v6 우선순위 개편(f673a5b)에서 pick_many('column', ...) 호출이 유실되어
+    # 2026-12-08부터 논설체가 수집되지 않았던 것 복원 (구버전 로직 그대로).
+    need_c = remaining('column')
+    n_c = pick_many('column', ['"[기고]" site:{d}','"[칼럼]" site:{d}','"[논설]" site:{d}'], is_column, count=need_c) if need_c else count_today('column')
+
     print(f"총 수집: 연설문 {n_pres+n_s+n_pa4+n_pa5}편(자료실 {n_pres} · 당일기사 {n_s} · 기록관(4인) {n_pa4} · 기록관(기타) {n_pa5}) · "
           f"논설체 {n_c}편 · 배포자료 {n_priority}편", flush=True)
-    sys.exit(0 if (n_c>0 or n_s>0 or n_priority>0 or n_pres>0 or n_pa4>0 or n_pa5>0) else 1)
+    if n_c <= 0:
+        # 논설체 미수집은 절대 조용히 넘어가지 않게 한다 — run을 실패로 표시해 즉시 드러나게 한다.
+        print("::error::논설체 수집 실패 — 오늘자 논설체가 0편입니다. 로그의 'column FAIL' / 'bing err' 항목을 확인하세요.",
+              file=sys.stderr, flush=True)
+    sys.exit(0 if n_c > 0 else 1)
 
 
 if __name__ == '__main__':
