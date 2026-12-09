@@ -25,7 +25,8 @@ PICKS={'speech':10, 'column':5}   # 연설체 10편(변경) · 논설체 5편(�
 CRITERIA=('연설문 일 10편 · 우선순위: 배포자료 → 대통령자료실 당일 등록분 → 대통령자료실 최근 미수집분 → '
           '당일 기사 연설 전문만 발췌 → 대통령기록관 김영삼·김대중·노무현·문재인 로테이션 → '
           '나머지 대통령(주제 다양화) · 인터넷 기사 700~1,090자(공백 제외), '
-          '자료실·기록관 전문은 300자 이상 전문 수용 · 과거 수집분 중복 금지')
+          '자료실·기록관 전문은 300자 이상 전문 수용 · 과거 수집분 중복 금지 · '
+          '과거 연설문은 (a) 오늘과 월·일이 같은 연설문 우선 (b) 최근 연도·날짜 내림차순 (c) 당일 대통령 중복 최소')
 
 def bing_pool(queries, tfilter, max_age_h=24*7):
     seen,out=set(),[]
@@ -261,16 +262,32 @@ def _pa_fetch(url, data=None, timeout=30):
             last=e; time.sleep(1.5*(i+1))
     raise last
 
+def _pa_sort(recs, md):
+    """사용자 지정 순위 — (a) 오늘과 월·일이 같은 연설문 먼저 (b) 최근 연도·날짜 내림차순.
+    md=(월, 일)"""
+    def key(r):
+        m=re.match(r'(\d{4})(\d{2})(\d{2})', str(r.get('speechDate') or ''))
+        y,mo,d=(int(m.group(1)),int(m.group(2)),int(m.group(3))) if m else (0,0,0)
+        return (0 if (mo,d)==md else 1, -y, -mo, -d)
+    return sorted(recs, key=key)
+
 def _pa_pool(name):
-    """대통령 1명의 연설기록 1페이지(20건) — 페이지는 날짜 시드로 무작위 선택해 날짜별로 다양한 회차가 오게."""
-    payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':'1','damPst':name}).encode()
-    j=json.loads(_pa_fetch(PA_LIST, data=payload).decode('utf-8','replace'))
-    pages=int((j.get('paginationInfo') or {}).get('totalPageCount') or 1) or 1
-    page=random.Random(f"{ce.TODAY.strftime('%Y%m%d')}-{name}").randint(1, min(pages, 80))
-    if page!=1:
-        payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':str(page),'damPst':name}).encode()
-        j=json.loads(_pa_fetch(PA_LIST, data=payload).decode('utf-8','replace'))
-    return j.get('resultList',[]) or []
+    """대통령 1명의 연설기록 최근 3페이지(60건) — 최근 분부터 내림차순으로 훑기 위해 앞 페이지부터 모은다.
+    (정렬은 _pa_sort 가 월·일 일치 → 최신순으로 다시 한다)"""
+    rows=[]; pages=1
+    for pg in range(1,4):
+        payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':str(pg),'damPst':name}).encode()
+        try:
+            j=json.loads(_pa_fetch(PA_LIST, data=payload).decode('utf-8','replace'))
+        except Exception as e:
+            if pg==1: raise
+            print(f'  기록관 {pg}페이지 조회 실패({name}): {e}', file=sys.stderr)
+            break
+        pages=int((j.get('paginationInfo') or {}).get('totalPageCount') or pages) or pages
+        rows.extend(j.get('resultList',[]) or [])
+        if pg>=pages: break
+        time.sleep(0.3)
+    return rows
 
 def _pa_body(ac):
     """기록관 전문 정제: 태그 제거 → 한자 괄호·기호 정리 → 한자/영문 표기 통일(사설 수집기와 동일 기준)."""
@@ -303,12 +320,18 @@ def collect_pa(count, presidents, enforce_topic=True):
             print(f'  기록관 조회 실패({name}): {e}', file=sys.stderr); pools[name]=[]
         time.sleep(0.5)
 
+    md=(ce.TODAY.month, ce.TODAY.day)                 # 오늘의 월·일 — 같은 날짜 연설문 우선
+    for name in list(pools): pools[name]=_pa_sort(pools[name] or [], md)
+
     def fill(check_topic):
         nonlocal added
         progressed=True
         while added<count and progressed:
             progressed=False
-            for name in order:                      # 라운드 로빈 — 한 바퀴에 대통령별 1편씩
+            # 당일 아직 안 나온 대통령을 앞세운다 — 하루치 안에서 대통령이 겹치지 않게
+            used={p.get('president') for p in data['picked'] if p.get('president')}
+            names=[n for n in order if n not in used]+[n for n in order if n in used]
+            for name in names:                      # 라운드 로빈 — 한 바퀴에 대통령별 1편씩
                 if added>=count: break
                 pool=pools.get(name) or []
                 while pool:
@@ -351,13 +374,17 @@ def collect_pa_extra(count):
     outdir=OUT['speech']; os.makedirs(outdir, exist_ok=True)
     prev=prev_seen(outdir); path,data=_open_today(outdir,'speech')
     today=ce.TODAY.strftime('%Y-%m-%d'); added=0
-    for name in [n for n in PA_MAIN+PA_OTHER if n not in PA_EXCLUDE]:
+    used={p.get('president') for p in data['picked'] if p.get('president')}
+    order=[n for n in PA_MAIN+PA_OTHER if n not in PA_EXCLUDE]
+    order=[n for n in order if n not in used]+[n for n in order if n in used]
+    for name in order:
         if added>=count: break
         for pg in range(1,6):
             if added>=count: break
             try:
                 payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':str(pg),'damPst':name}).encode()
                 recs=(json.loads(_pa_fetch(PA_LIST,data=payload).decode('utf-8','replace')).get('resultList') or [])
+                recs=_pa_sort(recs,(ce.TODAY.month,ce.TODAY.day))
             except Exception as e:
                 print(f'  기록관 비상조회 실패({name} p{pg}): {e}', file=sys.stderr); continue
             for rec in recs:

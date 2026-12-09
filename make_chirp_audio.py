@@ -1,10 +1,19 @@
 # -*- coding: utf-8 -*-
-"""Google Chirp 3 HD 사전 낭독 생성기 (속기 연습용)
+"""Google Chirp 3 HD 아나운서 낭독 생성기 (속기 연습용)
 
 ■ 왜 이 방식인가
   브라우저 내장 speechSynthesis 는 0.5배속에서 자음이 뭉개지고 억양이 죽는다.
-  Chirp 3 HD 로 '자연 속도 원본'을 미리 만들어 두고, 사이트에서는
-  <audio>.playbackRate (피치 보존 시간신장) 로 배속을 조절한다.
+  Chirp 3 HD 로 '레벨 중간값 속도' 원본을 미리 만들어 두고, 사이트에서는
+  <audio>.playbackRate (피치 보존 시간신장) 로 선택한 자수/분에 맞춰 미세 조정한다.
+
+■ 레벨별 기준 속도 (사이트의 배속 역산과 같은 표를 쓴다)
+  지문 레벨(공백 제외 글자수)   기준 자수/분   TTS speakingRate
+  초급  (≤ 950자)                  150            0.50
+  중급  (951 ~ 1,050자)            245            0.82
+  고급  (1,051자 ~)                345            1.15
+  사설은 지문 길이와 무관하게 300자/분(1.00) — 기존 동작 그대로
+  ※ 사이트 재생 배속 = 선택 자수/분 ÷ 기준 자수/분
+     예) 초급 지문(기준 150)에서 110자/분 선택 → 110/150 = 0.73배
 
 ■ 비용
   Chirp 3 HD 무료 한도: 월 100만 자 (2026-12 가격표 기준)
@@ -12,7 +21,7 @@
 
 ■ 저장
   audio/tts/{key}.opus  (Opus 모노, 기본 16kbps)
-  audio/tts/manifest.json  {"키": "경로"}
+  audio/tts/manifest.json  {"키": {"src": "경로", "base": 기준자수/분}}
   --keep-days(기본 90일) 지난 파일은 자동 삭제 → 3개월 보관
 
 ■ 실행 예
@@ -30,11 +39,21 @@ MANIFEST = f"{BASE}/manifest.json"
 API = "https://texttospeech.googleapis.com/v1"
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
-VOICE = os.environ.get("TTS_VOICE", "ko-KR-Chirp3-HD-Aoede")
+# 아나운서(뉴스 낭독) 톤 후보 — 앞에서부터 우선. 실제 존재하는 보이스만 API 목록에서 채택한다.
+VOICE_CANDIDATES = [v.strip() for v in os.environ.get(
+    "TTS_VOICE_CANDIDATES",
+    "ko-KR-Chirp3-HD-Charon,ko-KR-Chirp3-HD-Orus,ko-KR-Chirp3-HD-Algenib,"
+    "ko-KR-Neural2-C,ko-KR-Wavenet-D,ko-KR-Chirp3-HD-Aoede",
+).split(",") if v.strip()]
+VOICE_ENV = os.environ.get("TTS_VOICE", "").strip()
 BITRATE = os.environ.get("AUDIO_BITRATE", "16k")
-SPEAKING_RATE = float(os.environ.get("TTS_RATE", "1.0"))
 MAX_BYTES = 4500            # SynthesizeSpeech 입력 한도 5,000바이트 → 여유 있게
 SAMPLE_RATE = 24000
+RATE_FLOOR, RATE_CEIL = 0.5, 2.0   # Chirp 3 HD 허용 범위 안에서만 요청
+
+# 지문 레벨 → 기준 자수/분 (사이트 JS 의 HEAR_BASECPM_BY_LV 와 반드시 동일하게 유지)
+BASE_BY_LV = {1: 150, 2: 245, 3: 345}
+EDITORIAL_BASE = 300
 
 
 # ────────────────────────── Google 인증·호출 ──────────────────────────
@@ -78,37 +97,45 @@ def api(url, token, payload=None):
 
 def list_voices(token):
     d = api(f"{API}/voices?languageCode=ko-KR", token)
-    return [v for v in d.get("voices", []) if "Chirp3" in v.get("name", "")]
+    return d.get("voices", [])
 
 
-def resolve_voice(token, want):
-    """실제 존재하는 ko-KR Chirp3 보이스를 API에서 확인해 고른다.
-    want 가 목록에 없으면 목록의 첫 보이스로 자동 대체한다 (HTTP 400 예방)."""
+def resolve_voice(token):
+    """실제 존재하는 ko-KR 보이스 중 '후보 우선순위'대로 고른다.
+    후보가 하나도 없으면 ko-KR 목록의 첫 보이스로 대체한다 (HTTP 400 예방)."""
+    want = VOICE_ENV
     try:
         vs = list_voices(token)
     except Exception as e:
-        print(f"  보이스 목록 조회 실패({e}) — 지정값 그대로 사용: {want}")
-        return want
+        print(f"  보이스 목록 조회 실패({e}) — 지정값 그대로 사용: {want or VOICE_CANDIDATES[0]}")
+        return want or VOICE_CANDIDATES[0]
     names = [v.get("name", "") for v in vs if v.get("name")]
     if not names:
-        print(f"  ko-KR Chirp3 보이스가 없습니다 — 지정값 그대로 사용: {want}")
-        return want
-    print(f"  사용 가능한 ko-KR Chirp3 보이스 {len(names)}개: {', '.join(names[:6])}{' …' if len(names) > 6 else ''}")
-    if want in names:
-        print(f"  선택: {want}")
-        return want
-    print(f"  ⚠ '{want}' 는 목록에 없음 → '{names[0]}' 로 대체합니다")
+        print("  ko-KR 보이스가 없습니다 — 지정값 그대로 사용")
+        return want or VOICE_CANDIDATES[0]
+    print(f"  사용 가능한 ko-KR 보이스 {len(names)}개")
+    if want:
+        if want in names:
+            print(f"  선택(환경변수 고정): {want}")
+            return want
+        print(f"  ⚠ '{want}' 는 목록에 없음 → 후보 순위로 대체합니다")
+    for c in VOICE_CANDIDATES:
+        if c in names:
+            print(f"  선택(아나운서 톤 후보): {c}")
+            return c
+    print(f"  후보 없음 → '{names[0]}' 로 대체합니다")
     return names[0]
 
 
-def synth_wav(token, voice, text):
+def synth_wav(token, voice, text, rate=1.0):
     """텍스트 1청크 → WAV(LINEAR16) 바이트"""
+    rate = max(RATE_FLOOR, min(RATE_CEIL, float(rate or 1.0)))
     body = {
         "input": {"text": text},
         "voice": {"languageCode": "ko-KR", "name": voice},
         "audioConfig": {"audioEncoding": "LINEAR16",
                         "sampleRateHertz": SAMPLE_RATE,
-                        "speakingRate": SPEAKING_RATE},
+                        "speakingRate": rate},
     }
     d = api(f"{API}/text:synthesize", token, body)
     return base64.b64decode(d["audioContent"])
@@ -173,12 +200,20 @@ def norm(text):
     return str(text or "").replace("\\엔", "\n").strip()
 
 
+def level_of(n):
+    """사이트(index.html)와 같은 레벨 기준 — 공백 제외 글자수."""
+    return 1 if n < 950 else (2 if n <= 1050 else 3)
+
+
 def targets():
-    """(key, date, body, json_path, index) 목록
-    사설 키: {date}_{no}  · 논설체/연설체 키: {date}_c{no} / {date}_s{no} (충돌 방지)"""
+    """(key, date, body, json_path, index, base) 목록
+    사설 키: {date}_{no}  · 논설체/연설체 키: {date}_c{no} / {date}_s{no} (충돌 방지)
+    base = 그 지문을 합성할 때의 기준 자수/분 (사이트 배속 역산의 분모)"""
     out = []
-    groups = [("data/*.json", "", "ed"), ("data/column/*.json", "c", "col"), ("data/speech/*.json", "s", "sp")]
-    for pattern, prefix, _tag in groups:
+    groups = [("data/*.json", "", EDITORIAL_BASE),
+              ("data/column/*.json", "c", None),
+              ("data/speech/*.json", "s", None)]
+    for pattern, prefix, fixed_base in groups:
         for path in sorted(glob.glob(pattern)):
             if path.endswith("extra_sources.json"):
                 continue
@@ -191,12 +226,15 @@ def targets():
                 continue
             for idx, p in enumerate(picked):
                 body = norm(p.get("body"))
-                if len(body) < 200:
+                n = len("".join(body.split()))          # 공백 제외 글자수
+                if n < 200:
                     continue
                 date = str(p.get("date") or (j.get("date") if isinstance(j, dict) else "") or "")
                 no = p.get("no")
                 key = f"{date}_{prefix}{str(no).zfill(2)}" if prefix else f"{date}_{str(no).zfill(2)}"
-                out.append({"key": key, "date": date, "body": body, "path": path, "idx": idx})
+                base = fixed_base or BASE_BY_LV[level_of(n)]
+                out.append({"key": key, "date": date, "body": body, "path": path,
+                            "idx": idx, "chars": n, "base": base})
     return out
 
 
@@ -222,7 +260,8 @@ def main():
     ap.add_argument("--keep-days", type=int, default=90, help="보관 일수 (기본 90일 = 3개월)")
     ap.add_argument("--max-chars", type=int, default=40000, help="이번 실행에서 합성할 최대 글자 수(폭주 방지)")
     ap.add_argument("--dry-run", action="store_true", help="네트워크 없이 대상·예상 용량만 출력")
-    ap.add_argument("--list-voices", action="store_true", help="ko-KR Chirp3 보이스 목록만 출력")
+    ap.add_argument("--list-voices", action="store_true", help="ko-KR 보이스 목록만 출력")
+    ap.add_argument("--force", action="store_true", help="이미 있는 파일도 다시 만든다")
     a = ap.parse_args()
 
     os.makedirs(BASE, exist_ok=True)
@@ -232,6 +271,10 @@ def main():
             man = json.load(open(MANIFEST, encoding="utf-8"))
         except Exception:
             man = {}
+    # 구버전(문자열 경로) manifest → 새 형식으로 승격
+    for k, v in list(man.items()):
+        if isinstance(v, str):
+            man[k] = {"src": v, "base": EDITORIAL_BASE}
 
     token_holder = {"t": ""}
 
@@ -248,37 +291,38 @@ def main():
         return
 
     items = targets()
-    todo = [it for it in items if not os.path.exists(f"{BASE}/{it['key']}.opus")]
+    todo = [it for it in items if a.force or not os.path.exists(f"{BASE}/{it['key']}.opus")]
     nbytes = sum(len(it["body"].encode("utf-8")) for it in todo)
     print(f"대상 {len(items)}편 / 이미 있음 {len(items)-len(todo)}편 / 새로 만들 {len(todo)}편 ({nbytes:,}바이트, 약 {nbytes/3:,.0f}자)")
-    print(f"보관 {a.keep_days}일 · 비트레이트 {BITRATE} · 보이스 {VOICE} · 속도 {SPEAKING_RATE}")
+    print(f"보관 {a.keep_days}일 · 비트레이트 {BITRATE} · 레벨 기준속도 {BASE_BY_LV} (사설 {EDITORIAL_BASE})")
 
     if a.dry_run:
         for it in todo[:20]:
-            print(f"  + {it['key']}  {len(it['body'])}자  {it['body'][:34]}…")
+            print(f"  + {it['key']}  {it['chars']}자  기준 {it['base']}자/분 (x{it['base']/300:.2f})  {it['body'][:30]}…")
         if len(todo) > 20:
             print(f"  … 외 {len(todo)-20}편")
-        est_s = sum(len(it["body"]) for it in todo) / 5.5
+        est_s = sum(it["chars"] for it in todo) / 5.5
         print(f"예상 재생시간 {est_s/60:.1f}분 · 예상 용량 {est_s*int(BITRATE.rstrip('k'))*1000/8/1024/1024:.1f}MB")
         return
 
     print(f"인증 방식: {'API 키' if _KEY_MODE else '서비스 계정/ADC'}")
-    voice = resolve_voice(tk(), VOICE)
+    voice = resolve_voice(tk())
 
     done = 0
     used = 0
     for it in todo:
-        if used + len(it["body"]) > a.max_chars:
+        if used + it["chars"] > a.max_chars:
             print(f"이번 실행 한도({a.max_chars:,}자) 도달 — 나머지는 다음 실행에서")
             break
         out = f"{BASE}/{it['key']}.opus"
+        rate = max(RATE_FLOOR, min(RATE_CEIL, it["base"] / EDITORIAL_BASE))
         try:
-            wavs = [synth_wav(tk(), voice, c) for c in split_text(it["body"])]
-            used += len(it["body"])
+            wavs = [synth_wav(tk(), voice, c, rate) for c in split_text(it["body"])]
+            used += it["chars"]
             if encode_opus(wavs, out, BITRATE):
-                man[it["key"]] = out
+                man[it["key"]] = {"src": out, "base": it["base"]}
                 done += 1
-                print(f"  OK {it['key']}  {len(it['body'])}자  {os.path.getsize(out)//1024}KB")
+                print(f"  OK {it['key']}  {it['chars']}자  x{rate:.2f}  {os.path.getsize(out)//1024}KB")
             else:
                 print(f"  실패 {it['key']} — 인코딩")
         except urllib.error.HTTPError as e:
@@ -293,7 +337,8 @@ def main():
     removed = prune(a.keep_days, man)
     json.dump(man, open(MANIFEST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
-    total = sum(os.path.getsize(f"{BASE}/{k}.opus") for k in man if os.path.exists(f"{BASE}/{k}.opus"))
+    total = sum(os.path.getsize(f"{BASE}/{k}.opus") for k in man
+                if isinstance(man.get(k), dict) and os.path.exists(man[k]["src"]))
     print(f"완료: 새로 {done}편 · 삭제 {removed}개 · manifest {len(man)}항목 · 전체 {total/1024/1024:.1f}MB")
     if todo and done == 0:
         print("::error::낭독 오디오를 한 편도 만들지 못했습니다 — 위 실패 로그의 HTTP 코드를 확인하세요", flush=True)
