@@ -140,7 +140,8 @@ def collect_priority():
         nch=ce.nospace(body)
         entry={'no':n,'date':today,'title':ce.clean_title(title),'chars':nch,'orig_chars':nch,
                'excerpted':False,'relaxed':False,'lv':1 if nch<=850 else (2 if nch<=1000 else 3),
-               'pub':item.get('pub') or None,'bhash':body_hash(body),'body':body,'type':kind}
+               'pub':item.get('pub') or today,'src':item.get('src') or '배포자료',
+               'president':item.get('president') or None,'bhash':body_hash(body),'body':body,'type':kind}
         audio=item.get('audio')
         if audio:
             adir=f"audio/{'speech' if kind=='speech' else 'column'}"
@@ -224,7 +225,8 @@ def collect_president(count):
         if n<300: continue          # 조각 방지 하한 — 짧은 축사 전문도 300자 이상일 때만
         entry={'no':len(data['picked'])+1,'date':today,'title':ce.clean_title(subj),'chars':n,'orig_chars':n,
                'excerpted':False,'relaxed':False,'bhash':body_hash(txt),
-               'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':None,'url':url,'body':txt,'type':'speech'}
+               'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':(str(row.get('WRITE_DT') or '')[:10] or today),
+               'src':'대통령실','president':'이재명','url':url,'body':txt,'type':'speech'}
         data['picked'].append(entry)
         prev.add(('u',ce.norm_url(url))); prev.add(('t',ce.title_key(subj))); prev.add(('h',body_hash(txt)))
         json.dump(data, open(path,'w',encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -239,7 +241,8 @@ def collect_president(count):
 PA_LIST='https://www.pa.go.kr/portal/research/speech/mList.do'
 PA_VIEW='https://www.pa.go.kr/research/contents/speech/index.jsp?spMode=view&catid=c_pa02062&artid='
 PA_MAIN=['김영삼','김대중','노무현','문재인']                                    # 4순위 — 고르게 추출
-PA_OTHER=['박정희','전두환','노태우','이승만','최규하','이명박','박근혜']        # 5순위 — 주제 다양화
+PA_OTHER=['박정희','전두환','노태우','이승만','최규하','이명박']        # 5순위 — 주제 다양화(박근혜 제외)
+PA_EXCLUDE={'박근혜','윤석열'}                                        # 수집 금지 대통령
 
 def _pa_fetch(url, data=None, timeout=30):
     """pa.go.kr 전용 fetch — 기존 ce.fetch 실패 시 SSL 검증 완화로 재시도(구형 인증서 대비)."""
@@ -312,6 +315,7 @@ def collect_pa(count, presidents, enforce_topic=True):
                     rec=pool.pop(0)
                     subj=re.sub(r'\s+',' ',str(rec.get('artsubject') or '').strip())
                     ac=rec.get('artcont')
+                    if name in PA_EXCLUDE: continue
                     if not subj or not ac: continue
                     url=PA_VIEW+str(rec.get('artid') or '').strip()
                     if ('u',ce.norm_url(url)) in prev or ('t',ce.title_key(subj)) in prev: continue
@@ -325,7 +329,8 @@ def collect_pa(count, presidents, enforce_topic=True):
                     pub=f'{m.group(1)[:4]}-{m.group(1)[4:6]}-{m.group(1)[6:8]}' if m else None
                     entry={'no':len(data['picked'])+1,'date':today,'title':ce.clean_title(subj),'chars':n,'orig_chars':n,
                            'excerpted':False,'relaxed':False,'bhash':body_hash(txt),
-                           'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':pub,'url':url,'body':txt,'type':'speech'}
+                           'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':pub or today,
+                           'src':'대통령기록관','president':name,'url':url,'body':txt,'type':'speech'}
                     data['picked'].append(entry)
                     profiles.append(prof)
                     prev.add(('u',ce.norm_url(url))); prev.add(('t',ce.title_key(subj))); prev.add(('h',body_hash(txt)))
@@ -340,6 +345,43 @@ def collect_pa(count, presidents, enforce_topic=True):
     return added
 
 
+def collect_pa_extra(count):
+    """10편 보장용 비상 수집 — 허용 대통령의 여러 페이지를 훑어 200자 이상 전문을 채운다."""
+    if count<=0: return 0
+    outdir=OUT['speech']; os.makedirs(outdir, exist_ok=True)
+    prev=prev_seen(outdir); path,data=_open_today(outdir,'speech')
+    today=ce.TODAY.strftime('%Y-%m-%d'); added=0
+    for name in [n for n in PA_MAIN+PA_OTHER if n not in PA_EXCLUDE]:
+        if added>=count: break
+        for pg in range(1,6):
+            if added>=count: break
+            try:
+                payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':str(pg),'damPst':name}).encode()
+                recs=(json.loads(_pa_fetch(PA_LIST,data=payload).decode('utf-8','replace')).get('resultList') or [])
+            except Exception as e:
+                print(f'  기록관 비상조회 실패({name} p{pg}): {e}', file=sys.stderr); continue
+            for rec in recs:
+                if added>=count: break
+                subj=re.sub(r'\s+',' ',str(rec.get('artsubject') or '').strip()); ac=rec.get('artcont')
+                if not subj or not ac: continue
+                url=PA_VIEW+str(rec.get('artid') or '').strip()
+                if ('u',ce.norm_url(url)) in prev or ('t',ce.title_key(subj)) in prev: continue
+                txt=_pa_body(ac); n=ce.nospace(txt)
+                if n<200: continue
+                sd=str(rec.get('speechDate') or ''); m=re.match(r'(\d{8})',sd)
+                pub=f'{m.group(1)[:4]}-{m.group(1)[4:6]}-{m.group(1)[6:8]}' if m else today
+                entry={'no':len(data['picked'])+1,'date':today,'title':ce.clean_title(subj),'chars':n,'orig_chars':n,
+                       'excerpted':False,'relaxed':True,'bhash':body_hash(txt),
+                       'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':pub,
+                       'src':'대통령기록관','president':name,'url':url,'body':txt,'type':'speech'}
+                data['picked'].append(entry)
+                prev.add(('u',ce.norm_url(url))); prev.add(('t',ce.title_key(subj))); prev.add(('h',body_hash(txt)))
+                json.dump(data, open(path,'w',encoding='utf-8'), ensure_ascii=False, indent=1)
+                added+=1
+                print(f"기록관 비상({name}) OK ({added}/{count}): {entry['title'][:40]} ({n}자)", flush=True)
+    return added
+
+
 # ── 3순위 — 인터넷 기사 속 연설 전문 (기존 로직 + 당일 제한 + 병합 저장) ──
 def pick_many(kind, queries, tfilter, count, min_chars=700, max_age_h=24*7):
     outdir=OUT[kind]; os.makedirs(outdir, exist_ok=True)
@@ -351,6 +393,7 @@ def pick_many(kind, queries, tfilter, count, min_chars=700, max_age_h=24*7):
         if len(picked)-start>=count: break
         for c in bing_pool([q.format(d=dom) for q in queries], tfilter, max_age_h=max_age_h):
             if len(picked)-start>=count: break
+            if any(x in c['title'] for x in PA_EXCLUDE): continue
             if ('u',ce.norm_url(c['url'])) in prev or ('t',ce.title_key(c['title'])) in prev: continue
             txt=ce.extract_text(c['url'], dom)
             if not txt: continue
@@ -367,7 +410,8 @@ def pick_many(kind, queries, tfilter, count, min_chars=700, max_age_h=24*7):
             n=ce.nospace(fitted)
             entry={'no':len(picked)+1,'date':ce.TODAY.strftime('%Y-%m-%d'),'title':ce.clean_title(c['title']),
                    'chars':n,'orig_chars':orig,'excerpted':exc,'relaxed':False,'bhash':body_hash(fitted),
-                   'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':c['pub'],'url':c['url'],'body':fitted,'type':kind}
+                   'lv':1 if n<=850 else (2 if n<=1000 else 3),'pub':c['pub'] or ce.TODAY.strftime('%Y-%m-%d'),
+                   'src':name,'url':c['url'],'body':fitted,'type':kind}
             picked.append(entry)
             prev.add(('u',ce.norm_url(c['url']))); prev.add(('t',ce.title_key(c['title']))); prev.add(('h',body_hash(fitted)))
             print(f"{kind} OK ({len(picked)-start}/{count}): [{name}] {entry['title'][:44]} ({n}자)", flush=True)
@@ -414,19 +458,25 @@ def main():
 
     # 5순위 — 나머지 대통령 연설문: 주제를 최대한 다양하게
     n_pa5 = collect_pa(need_s, PA_OTHER, enforce_topic=True) if need_s else 0
+    need_s = remaining('speech')
+
+    # 6순위 — 그래도 10편이 안 되면 허용 대통령의 추가 페이지에서 200자 이상 전문을 채운다
+    n_extra = collect_pa_extra(need_s) if need_s else 0
 
     # 논설체 일 5편 — v6 우선순위 개편(f673a5b)에서 pick_many('column', ...) 호출이 유실되어
     # 2026-12-08부터 논설체가 수집되지 않았던 것 복원 (구버전 로직 그대로).
     need_c = remaining('column')
     n_c = pick_many('column', ['"[기고]" site:{d}','"[칼럼]" site:{d}','"[논설]" site:{d}'], is_column, count=need_c) if need_c else count_today('column')
 
-    print(f"총 수집: 연설문 {n_pres+n_s+n_pa4+n_pa5}편(자료실 {n_pres} · 당일기사 {n_s} · 기록관(4인) {n_pa4} · 기록관(기타) {n_pa5}) · "
+    print(f"총 수집: 연설문 {n_pres+n_s+n_pa4+n_pa5+n_extra}편(자료실 {n_pres} · 당일기사 {n_s} · 기록관(4인) {n_pa4} · 기록관(기타) {n_pa5} · 비상 {n_extra}) · "
           f"논설체 {n_c}편 · 배포자료 {n_priority}편", flush=True)
     if n_c <= 0:
         # 논설체 미수집은 절대 조용히 넘어가지 않게 한다 — run을 실패로 표시해 즉시 드러나게 한다.
         print("::error::논설체 수집 실패 — 오늘자 논설체가 0편입니다. 로그의 'column FAIL' / 'bing err' 항목을 확인하세요.",
               file=sys.stderr, flush=True)
-    sys.exit(0 if n_c > 0 else 1)
+    if remaining('speech')>0:
+        print(f"::error::연설체 {remaining('speech')}편 부족 — 허용 대통령 풀에서 10편을 채우지 못했습니다.", file=sys.stderr, flush=True)
+    sys.exit(0 if (n_c > 0 and remaining('speech')==0) else 1)
 
 
 if __name__ == '__main__':

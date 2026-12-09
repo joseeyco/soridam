@@ -1078,7 +1078,7 @@ function renderBoard(){
     <tr onclick="openDetail(${i})"${i===cur?' class="now"':''}>
       <td class="no">${String(e.no).padStart(2,"0")}</td>
       <td class="title">${hdrBadge(hdrOf(e))}${esc(cleanTitle(e.title))}</td>
-      <td class="src">${e.src}</td>
+      <td class="src">${esc(e.src||"")}${e.pres?` · ${esc(e.pres)}`:""}</td>
       <td class="chars">${e.chars}자</td>
       <td class="lv"><span class="badge">${LV[e.lv].name}</span></td>
       <td class="date">${edDate(e)}</td>
@@ -1121,7 +1121,7 @@ function openDetail(i, skipPush){
   const bcl=document.getElementById("bcList");
   if(bcl) bcl.textContent = READ_TYPE==="speech" ? "연설체 연습" : READ_TYPE==="column" ? "논설체 연습" : READ_TYPE==="briefing" ? "보도문 연습" : "사설 연습";
   document.getElementById("dTitle").textContent = cleanTitle(e.title);
-  document.getElementById("dSrc").textContent = e.src;
+  document.getElementById("dSrc").textContent = e.pres ? e.src + " · " + e.pres : e.src;
   const dd=document.getElementById("dDate"); if(dd) dd.textContent = edDate(e);
   document.getElementById("pageList").classList.remove("show");
   document.getElementById("pageDetail").classList.add("show");
@@ -1153,7 +1153,7 @@ function toggleListPop(ev){
   ev && ev.stopPropagation();
   const pop=document.getElementById("listPop");
   if(pop.style.display==="block"){ pop.style.display="none"; return; }
-  pop.innerHTML = `<div class="lp-head"><span class="n">번호</span><span class="tt">제목</span><span class="m">신문사 · 글자수</span></div>` + editorials.map((e,i)=>`      <button onclick="event.stopPropagation();openDetail(${i});document.getElementById('listPop').style.display='none'"><span class="n">${String(e.no).padStart(2,"0")}</span><span class="tt">${esc(cleanTitle(e.title))}</span><span class="m">${e.src} · ${e.chars}자</span></button>`).join("");
+  pop.innerHTML = `<div class="lp-head"><span class="n">번호</span><span class="tt">제목</span><span class="m">신문사 · 글자수</span></div>` + editorials.map((e,i)=>`      <button onclick="event.stopPropagation();openDetail(${i});document.getElementById('listPop').style.display='none'"><span class="n">${String(e.no).padStart(2,"0")}</span><span class="tt">${esc(cleanTitle(e.title))}</span><span class="m">${e.src}${e.pres?" · "+e.pres:""} · ${e.chars}자</span></button>`).join("");
   pop.style.display="block";
 }
 document.addEventListener("click",ev=>{ const pop=document.getElementById("listPop"); if(pop && !pop.contains(ev.target)) pop.style.display="none"; });
@@ -1881,7 +1881,7 @@ function toggleFull(){
   if(f.style.display==="flex"){ f.style.display="none"; return; }
   const e=editorials[cur];
   document.getElementById("fvBody").textContent=(e.body||"").replace(/\\엔/g,"\n");
-  document.getElementById("fvMeta").textContent=`${e.src} · ${nospaceLen(fitBody(e.body||""))}자`;
+  document.getElementById("fvMeta").textContent=`${e.src}${e.pres?" · "+e.pres:""} · ${nospaceLen(fitBody(e.body||""))}자`;
   f.style.display="flex";
 }
 /* ── 탭 전환 ── */
@@ -3821,6 +3821,7 @@ document.addEventListener("keydown", ev=>{
           date: j.date || dt,
           title: cleanTitle(p.title),
           src: p.src || p.outlet || "",
+          pres: p.president || "",
           chars: ch,
           hdr: p.hdr || (READ_TYPE==="editorial" ? (p.src||p.outlet||"사설") : HDR_OF[READ_TYPE]),
           body: bodyTxt,
