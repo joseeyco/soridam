@@ -182,12 +182,23 @@ def encode_opus(wav_bytes_list, out_path, bitrate):
         with open(listfile, "w", encoding="utf-8") as f:
             for p in parts:
                 f.write("file '%s'\n" % p.replace("'", "'\\''"))
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error",
-                        "-f", "concat", "-safe", "0", "-i", listfile,
-                        "-ac", "1", "-ar", "48000",
-                        "-c:a", "libopus", "-b:a", bitrate,
-                        "-application", "audio", out_path], check=True)
-        return os.path.exists(out_path) and os.path.getsize(out_path) > 1000
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error",
+                            "-f", "concat", "-safe", "0", "-i", listfile,
+                            "-ac", "1", "-ar", "48000",
+                            "-c:a", "libopus", "-b:a", bitrate,
+                            "-application", "audio", out_path],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"    ffmpeg 실패(exit {r.returncode}): {(r.stderr or '')[-300:]}")
+            return False
+        if not (os.path.exists(out_path) and os.path.getsize(out_path) > 1000):
+            print(f"    인코딩 결과 비정상: 파일 {os.path.exists(out_path)}, "
+                  f"크기 {os.path.getsize(out_path) if os.path.exists(out_path) else 0}B")
+            return False
+        return True
+    except FileNotFoundError:
+        print("    ::error::ffmpeg 실행 파일을 찾을 수 없습니다 — 러너에 ffmpeg 이(가) 없습니다")
+        return False
     except Exception as e:
         print(f"    인코딩 실패: {e}")
         return False
@@ -306,11 +317,20 @@ def main():
         return
 
     print(f"인증 방식: {'API 키' if _KEY_MODE else '서비스 계정/ADC'}")
+    ff = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-encoders"],
+                        capture_output=True, text=True)
+    has_opus = "libopus" in (ff.stdout or "")
+    print(f"ffmpeg 인코더 확인: {'libopus 있음' if has_opus else 'libopus 없음 — 인코딩이 전부 실패합니다'}")
+    if not has_opus:
+        print("::error::이 러너의 ffmpeg 에 libopus 인코더가 없습니다 — 워크플로에서 ffmpeg 설치 단계를 확인하세요")
     voice = resolve_voice(tk())
 
     done = 0
     used = 0
+    fail_encode = 0
     for it in todo:
+        # 한도 판정은 '성공한 항목'만 누적한다 — 실패가 한도를 태워
+        # "한도 도달 + 0편" 으로 끝나는 사태를 막는다.
         if used + it["chars"] > a.max_chars:
             print(f"이번 실행 한도({a.max_chars:,}자) 도달 — 나머지는 다음 실행에서")
             break
@@ -318,12 +338,13 @@ def main():
         rate = max(RATE_FLOOR, min(RATE_CEIL, it["base"] / EDITORIAL_BASE))
         try:
             wavs = [synth_wav(tk(), voice, c, rate) for c in split_text(it["body"])]
-            used += it["chars"]
             if encode_opus(wavs, out, BITRATE):
+                used += it["chars"]
                 man[it["key"]] = {"src": out, "base": it["base"]}
                 done += 1
                 print(f"  OK {it['key']}  {it['chars']}자  x{rate:.2f}  {os.path.getsize(out)//1024}KB")
             else:
+                fail_encode += 1
                 print(f"  실패 {it['key']} — 인코딩")
         except urllib.error.HTTPError as e:
             detail = e.read()[:300].decode("utf-8", "ignore")
@@ -342,6 +363,8 @@ def main():
     print(f"완료: 새로 {done}편 · 삭제 {removed}개 · manifest {len(man)}항목 · 전체 {total/1024/1024:.1f}MB")
     if todo and done == 0:
         print("::error::낭독 오디오를 한 편도 만들지 못했습니다 — 위 실패 로그의 HTTP 코드를 확인하세요", flush=True)
+        if fail_encode:
+            print(f"::error::인코딩(ffmpeg) 실패가 {fail_encode}건 — 합성은 성공했으므로 원인은 ffmpeg 쪽입니다", flush=True)
         sys.exit(1)   # 실패를 절대 조용히 넘기지 않는다 — run을 실패로 표시해 원인이 로그에 남게 한다
     print(f"이번 실행 사용 글자 수 {used:,}자 (월 무료 한도 1,000,000자)")
 
