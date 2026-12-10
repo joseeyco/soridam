@@ -204,10 +204,20 @@ LATIN2KO = {"a":"에이","b":"비","c":"씨","d":"디","e":"이","f":"에프","g
 LATIN_RE = re.compile(r"[A-Za-z]")
 SYMBOL_RE = re.compile(r"[\u2018\u2019\u201c\u201d\u3008\u3009\u300c\u300d\u300e\u300f\u00ab\u00bb\u2039\u203a<>\"'`\u00b7\u2025\u2026\u2013\u2014\u2010\u2011\u2212\uff0b\u2260\u2264\u2265\u2192\u2190\u2191\u2193\u00a9\u00ae\u2113\u203b\u25c6\u25cf\u25aa\u25a1\u25cb\u25b3\u2211\u00b1\u00d7]")
 
+# 신문 조판용 장식 기호(▷ ◀ ◆ ■ ★ ※ ☞ 등) — 낭독·속기에 의미가 없으므로 수집 단계에서 제거
+LAYOUT_MARKS = re.compile(
+    "[\u25b7\u25b6\u25c0\u25c1\u25b8\u25be\u25b9\u25bf\u25ba\u25c4\u25c8\u25c7"
+    "\u25a0\u25a3\u25a8\u25ad\u25b2\u25bc\u2605\u2606\u203b\u261e\u261c\u261d\u261a"
+    "\u2192\u2190\u2191\u2193\u2194\u2195\u21d2\u21d0\u21d4\u2713\u2714\u2717\u2718"
+    "\u2022\u2027\u00b7\u2025\u2026]"
+)
+
+
 def normalize_text(t):
-    """한자→한글 · 기호 최소화 · 영문→한글 음차 (예: 兆단위→조단위, k→케이, %→퍼센트)"""
+    """한자→한글 · 조판기호 제거 · 영문→한글 음차 (예: 兆단위→조단위, k→케이, %→퍼센트)"""
     t = str(t)
     t = hanja_to_ko(t)
+    t = LAYOUT_MARKS.sub(" ", t)      # ▷지역 → 지역 (불릿·삼각형·별표 등 제거)
     t = SYMBOL_RE.sub(" ", t)
     # % 기호는 본문에 그대로 노출한다 (채점 시 '퍼센트' 입력도 정답 처리)
     t = LATIN_RE.sub(lambda m: LATIN2KO[m.group(0).lower()], t)

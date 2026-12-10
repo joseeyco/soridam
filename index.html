@@ -370,6 +370,23 @@ table.board td.date{white-space:nowrap}
 .bar-fill.blue{background:var(--blue2)}
 .bar-fill.ok{background:var(--ok)}
 .bar-n{font-family:var(--num);font-size:11.5px;color:var(--ink-soft);width:36px;text-align:right;flex:0 0 36px}
+/* 취약 글자 TOP — 제목·설명 없이 가로로 넓게 */
+.bars.wide .bar-row{gap:12px;padding:5px 0;border-bottom:1px solid #F6F7F8}
+.bars.wide .bar-row:last-child{border-bottom:0}
+.weak-rank{font-family:var(--num);font-size:11px;font-weight:700;color:var(--ink-soft);width:20px;flex:0 0 20px;text-align:center}
+.weak-ch{font-family:var(--mono);font-weight:700;font-size:14px;color:var(--ink);width:34px;flex:0 0 34px;text-align:center}
+.weak-ex{flex:0 0 210px;width:210px;font-family:var(--mono);font-size:11.5px;color:var(--ink-soft);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){.weak-ex{flex:0 0 110px;width:110px}}
+.sess-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 12px}
+@media(max-width:640px){.sess-sum{grid-template-columns:repeat(2,1fr)}}
+.sess-sum .k{font-size:10.5px;color:var(--ink-soft)}
+.sess-sum .v{font-family:var(--num);font-weight:700;font-size:14px}
+.ws-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #F6F7F8;font-size:12.5px}
+.ws-row:last-child{border-bottom:0}
+.ws-rank{font-family:var(--num);font-size:11px;font-weight:700;color:#fff;background:var(--ink-soft);border-radius:9px;width:18px;height:18px;line-height:18px;text-align:center;flex:0 0 18px}
+.ws-rank.hot{background:var(--rose)}
+.ws-cnt{font-family:var(--num);font-size:11px;font-weight:700;color:var(--rose);width:44px;flex:0 0 44px}
+.ws-sent{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pair{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:13px;font-weight:700}
 .pair .to{color:var(--ink-soft);font-family:var(--sans);font-size:11px;font-weight:400}
 .chart-card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin-bottom:12px}
@@ -786,6 +803,7 @@ select.inp{font-weight:500}
           </select>
           <span class="type-hint" id="aggCount"></span>
           <button class="btn primary" onclick="startAggPractice()">▶ 연습 시작</button>
+          <button class="btn" onclick="startAggPractice(true)">▶ 한문장 연습</button>
         </div>
       </div>
       <div class="filter-row">
@@ -848,24 +866,23 @@ select.inp{font-weight:500}
         </div>
         <div id="vocabTestRes"></div>
       </div>
-      <div class="cmp-label" style="margin-top:12px">취약 글자 · 패턴 통계</div>
       <div class="board-head">
       <h1>취약 글자 통계</h1>
-      <div class="sub">오자·탈자가 몰린 글자를 찾아 집중 연습하세요</div>
     </div>
 
+    <div class="chart-card">
+      <div class="bars wide" id="weakChart"></div>
+    </div>
     <div class="chart-2">
       <div class="chart-card">
-        <h3>취약 글자 TOP</h3>
-        <div class="desc">2회 이상 반복해서 틀린 원문 글자 빈도 — 앞·뒤 문맥 패턴까지 한 목록에서 확인합니다 · 한 번 틀린 글자는 취약에 담지 않습니다</div>
-        <div class="bars" id="weakChart"></div>
-      </div>
-    </div>
-      <div class="chart-card">
-        <h3>혼동 자모 TOP</h3>
-        <div class="desc">원문 글자 → 잘못 친 글자(초성 기준) — 예: ㄱ→ㄴ은 &#39;ㄱ&#39; 자리를 &#39;ㄴ&#39;으로 잘못 입력한 경우</div>
+        <h3>혼동 자음</h3>
         <div class="bars" id="confChart"></div>
       </div>
+      <div class="chart-card">
+        <h3>혼동 모음</h3>
+        <div class="bars" id="confChartV"></div>
+      </div>
+    </div>
     <div class="chart-card">
       <h3>자주 틀린 단어 (한글)</h3>
       <div class="desc">단어 행을 클릭하면 아래 단어장에 추가합니다</div>
@@ -890,6 +907,7 @@ select.inp{font-weight:500}
         <div class="btn-row">
           <button class="btn" onclick="document.getElementById('abbrFile').click()">약어 파일 불러오기</button>
           <input type="file" id="abbrFile" accept=".csv,.txt,.xlsx" style="display:none" onchange="uploadAbbrFile(this)">
+          <button class="btn" onclick="downloadAbbr()" title="지금 저장된 약어를 CSV로 내려받습니다 — 엑셀에서 바로 열 수 있습니다">약어 다운로드</button>
           <button class="btn ghost" onclick="resetAbbrDefault()">기본 약어로 복원</button>
           <span class="type-hint" id="abbrFileInfo"></span>
         </div>
@@ -3219,12 +3237,12 @@ function renderDayDetail(map){
   }
   el.innerHTML = '<div class="day-empty" style="padding:0 2px 6px">'+o.n+'회 · '+Math.round(o.sec/60)+'분 · 평균 '+Math.round(o.acc/o.n)+'%</div>' +
     o.items.map(function(s){
-      return '<div class="day-row">'+
+      return '<div class="day-row" style="cursor:pointer" onclick="openSessDetail(\''+s.id+'\')" title="클릭하면 이 기사의 오답내역·채점결과를 봅니다">'+
         '<span class="t">'+new Date(s.ts).toTimeString().slice(0,5)+'</span>'+
         '<span class="tt">'+esc(s.title||"-")+'</span>'+
         '<span class="badge">'+(MODE_LABEL[s.mode]||s.mode||"-")+'</span>'+
         '<b style="color:'+(s.acc>=90?"var(--ok)":s.acc>=70?"var(--brand)":"var(--rose)")+'">'+s.acc+'%</b>'+
-        '<button class="icon-btn" onclick="delSession(\''+s.id+'\')" title="삭제" aria-label="삭제">✕</button>'+
+        '<button class="icon-btn" onclick="event.stopPropagation();delSession(\''+s.id+'\')" title="삭제" aria-label="삭제">✕</button>'+
       '</div>';
     }).join("");
 }
@@ -3298,16 +3316,54 @@ function openSessDetail(id){
   if(!rec||!box) return;
   const wc=(rec.wrongChars||[]).map(([c,n])=>`<span class="aw"><span class="awc">${esc(c)}</span><b>×${n}</b></span>`).join("")
     || `<span class="type-hint">글자 정보 없음</span>`;
-  const ws=(rec.wrong||[]).map(x=>{ const st=typeof x==="string"?x:x.s, n=typeof x==="string"?1:x.n;
-    return `<div class="bar-row"><span class="bar-lbl" style="width:auto;flex:0 1 auto;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(st)}</span><span class="bar-n">${n}회 오류</span></div>`; }).join("")
+  /* 오류 많은 순 — 순위와 횟수를 문장 앞쪽에 모아 두고 문장은 끝까지 온전히 보여준다 */
+  const ws=(rec.wrong||[]).map((x,i)=>{ const st=typeof x==="string"?x:x.s, n=typeof x==="string"?1:x.n;
+    return `<div class="ws-row"><span class="ws-rank${i<3?" hot":""}">${i+1}</span>`
+      + `<span class="ws-cnt">${n}회</span>`
+      + `<span class="ws-sent" title="${esc(st)}">${esc(st)}</span></div>`; }).join("")
     || `<div class="empty">틀린 문장 기록이 없습니다</div>`;
-  box.innerHTML = `<h4>기록 상세 — ${esc(rec.title||"")} <span>${dtTime(rec.ts)} · ${MODE_LABEL[rec.mode]||rec.mode||""} · 정확도 ${pct1(rec.acc)}%</span></h4>`
+  const sum = `<div class="sess-sum">`
+    + `<div><div class="k">정확도</div><div class="v" style="color:${rec.acc>=90?"var(--ok)":rec.acc>=70?"var(--brand)":"var(--rose)"}">${pct1(rec.acc)}%</div></div>`
+    + `<div><div class="k">정·오·탈·첨</div><div class="v">${rec.jeong||0}·${rec.oja||0}·${rec.tal||0}·${rec.cheom||0}</div></div>`
+    + `<div><div class="k">연습타수 / 총글자</div><div class="v">${rec.typed||0} / ${rec.tlen||0}</div></div>`
+    + `<div><div class="k">실측</div><div class="v">${rec.cpm||"-"}<small style="font-size:10px;color:var(--ink-soft)"> 자/분</small></div></div>`
+    + `</div>`;
+  box.innerHTML = `<h4>기록 상세 — ${esc(rec.title||"")} <span>${dtTime(rec.ts)} · ${MODE_LABEL[rec.mode]||rec.mode||""}</span></h4>`
+    + sum
     + `<div class="cmp-label">가장 많이 틀린 글자</div><div class="aw-list">${wc}</div>`
     + `<div class="cmp-label">가장 많이 틀린 문장 (오류 많은 순)</div>${ws}`
     + `<div class="btn-row"><button class="btn primary" onclick="practiceSessionWrong('${id}')">▶ 틀린문장 연습하기</button>`
+    + `<button class="btn" onclick="practiceSessionWrongOne('${id}')">▶ 한문장 연습하기</button>`
+    + `<button class="btn" onclick="copySessResult('${id}')" title="채점결과와 오답내역을 클립보드로 복사합니다 — 원하는 곳에 붙여넣기(Ctrl+V)">결과 복사 (붙여넣기)</button>`
     + `<button class="btn ghost" onclick="document.getElementById('sessDetail').style.display='none'">닫기</button></div>`;
   box.style.display="flex";
   box.scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+/* 한문장 연습하기 — 선택한 기록의 틀린 문장을 한 문장씩 반복 */
+function practiceSessionWrongOne(id){
+  const rec=getSessions().find(x=>x.id===id);
+  if(!rec||!rec.wrong||!rec.wrong.length){ showToast("틀린 문장 기록이 없습니다"); return; }
+  const sents=rec.wrong.map(x=>typeof x==="string"?x:x.s).filter(Boolean);
+  if(!sents.length){ showToast("틀린 문장 기록이 없습니다"); return; }
+  beginExtraPractice(sents.join(" "), sents, "선택한 기록의 틀린 문장 "+sents.length+"개를 한 문장씩 연습합니다");
+  startRetryOne(0);
+}
+/* 채점결과 복사 — 붙여넣기용 텍스트 */
+function copySessResult(id){
+  const rec=getSessions().find(x=>x.id===id);
+  if(!rec){ showToast("기록을 찾을 수 없습니다"); return; }
+  const lines=["[채점결과] "+(rec.title||""), dtTime(rec.ts)+" · "+(MODE_LABEL[rec.mode]||rec.mode||"")];
+  lines.push("정확도 "+pct1(rec.acc)+"% · 정 "+((rec.jeong||0))+" / 오 "+((rec.oja||0))+" / 탈 "+((rec.tal||0))+" / 첨 "+((rec.cheom||0)));
+  lines.push("연습타수 "+(rec.typed||0)+"타 · 총글자 "+(rec.tlen||0)+"자 · 실측 "+((rec.cpm||"-"))+"자/분");
+  const w=rec.wrong||[];
+  if(w.length){
+    lines.push("","[오답 문장]");
+    w.forEach((x,i)=>{ const st=typeof x==="string"?x:x.s, n=typeof x==="string"?1:x.n; lines.push((i+1)+". ("+n+"회) "+st); });
+  }
+  const wc=rec.wrongChars||[];
+  if(wc.length) lines.push("","[가장 많이 틀린 글자] "+wc.map(([c,n])=>c+"×"+n).join(" · "));
+  const text=lines.join("\n");
+  fallbackCopy(text, ()=>showToast("채점결과를 복사했습니다 — 원하는 곳에 붙여넣기(Ctrl+V) 하세요"));
 }
 function practiceSessionWrong(id){
   const rec=getSessions().find(x=>x.id===id);
@@ -3328,11 +3384,12 @@ function renderAggPreview(){
   const el=document.getElementById("aggCount"); if(el) el.textContent=`해당 문장 ${arr.length}개`;
   return arr;
 }
-function startAggPractice(){
+function startAggPractice(one){
   const arr=renderAggPreview();
   if(!arr.length){ showToast("조건에 맞는 틀린 문장이 없습니다 — 먼저 연습을 몇 회 진행해 보세요"); return; }
   const sents=arr.map(([st])=>st);
-  beginExtraPractice(sents.join(" "), sents, "오답 문장 "+sents.length+"개를 연습합니다");
+  beginExtraPractice(sents.join(" "), sents, "오답 문장 "+sents.length+"개를 "+(one?"한 문장씩 ":"")+"연습합니다");
+  if(one) startRetryOne(0);
 }
 function beginExtraPractice(body, sents, msg){
   /* 연습 기록에서 취합한 오답 문장을 실제 테스트와 같은 화면으로 연습 */
@@ -3382,6 +3439,41 @@ function exportCsv(){
   showToast("CSV를 내려받았습니다");
 }
 /* ── 취약 글자 통계 페이지 ─────────────────── */
+/* 중성(모음) 인덱스 — 혼동 모음 집계용 */
+const JUNG21=["ㅏ","ㅐ","ㅑ","ㅒ","ㅓ","ㅔ","ㅕ","ㅖ","ㅗ","ㅘ","ㅙ","ㅚ","ㅛ","ㅜ","ㅝ","ㅞ","ㅟ","ㅠ","ㅡ","ㅢ","ㅣ"];
+function jung(ch){
+  if(!ch) return null;
+  const c = ch.codePointAt(0)-0xAC00;
+  if(c<0 || c>11171) return null;
+  return JUNG21[Math.floor((c%588)/28)];
+}
+/* 연습한 지문(body)에서 단어 목록을 한 번만 만들어 두고, 취약 글자의 예시 단어를 찾는다 */
+let _weakIdxCache=null, _weakIdxKey="";
+function weakWordIndex(){
+  const list=getSessions();
+  const key=list.length+"|"+(list[0]?list[0].id:"");
+  if(_weakIdxCache && _weakIdxKey===key) return _weakIdxCache;
+  const seen=new Set(), out=[];
+  const add=w=>{
+    const cw=String(w||"").replace(/[^가-힣A-Za-z0-9]/g,"");
+    if(cw.length<2 || cw.length>7) return;
+    if(seen.has(cw)) return;
+    seen.add(cw); out.push(cw);
+  };
+  list.forEach(s=>{ String(s.body||"").split(/\s+/).forEach(add); });
+  try{ Object.keys(sGet("words",{})||{}).forEach(add); }catch(e){}
+  _weakIdxCache=out; _weakIdxKey=key;
+  return out;
+}
+function weakExamples(ch, idx, n){
+  const out=[];
+  if(!ch) return out;
+  const arr=idx||weakWordIndex();
+  for(let i=0;i<arr.length && out.length<(n||3);i++){
+    if(arr[i].indexOf(ch)>=0) out.push(arr[i]);
+  }
+  return out;
+}
 function renderStats(){
   const all = getSessions();
   const kpi = document.getElementById("sKpi");
@@ -3417,42 +3509,51 @@ function renderStats(){
     if(!t.length) weakChart.innerHTML = `<div class="empty">2회 이상 틀린 취약 글자가 아직 없습니다 — 반복해서 틀린 글자부터 여기에 쌓입니다</div>`;
     else{
       const max = t[0][1].n;
-      /* 취약 글자 TOP + 앞·뒤 문맥 패턴을 한 목록에 통합 (요청: 두 섹션 병합) */
-      const top=o=>{const x=Object.entries(o||{}).sort((a,b)=>b[1]-a[1])[0];return x?`'${x[0]}'(${x[1]}회)`:null;};
-      weakChart.innerHTML = t.map(([k,v])=>{
-        const pre=top(v.pre), nxt=top(v.nxt);
-        const ctx=(pre||nxt)?`<div class="type-hint" style="margin:2px 0 8px">${pre?`앞 ${pre}`:""}${pre&&nxt?" · ":""}${nxt?`뒤 ${nxt}`:""} 위치에서 반복 틀림</div>`:"";
+      /* 취약 글자 TOP — 패턴 설명 대신 실제 예시 단어 3개를 붙여 보여준다 */
+      const idx = weakWordIndex();
+      weakChart.innerHTML = t.map(([k,v],i)=>{
+        const ex = weakExamples(k, idx, 3);
         return `<div class="bar-row">
-          <span class="bar-lbl">${esc(k)}</span>
+          <span class="weak-rank">${i+1}</span>
+          <span class="weak-ch">${esc(k)}</span>
+          <span class="weak-ex">${ex.length?ex.map(w=>esc(w)).join(" · "):"—"}</span>
           <span class="bar-track"><i class="bar-fill rose" style="width:${Math.max(4, v.n/max*100)}%"></i></span>
           <span class="bar-n">${v.n}회</span>
-        </div>${ctx}`;
+        </div>`;
       }).join("");
     }
   }
   const conf = sGet("conf", {});
-  const choMap = {};
+  const choMap = {}, jungMap = {};
   Object.keys(conf).forEach(k=>{
     const [a,b] = k.split("→");
+    if(!a || !b) return;
     const ca = cho(a), cb = cho(b);
-    if(!ca || !cb) return;
-    const key = ca+"→"+cb;
-    choMap[key] = (choMap[key]||0)+conf[k];
-  });
-  const confChart = document.getElementById("confChart");
-  if(confChart){
-    const t = topN(choMap, 12);
-    if(!t.length) confChart.innerHTML = `<div class="empty">혼동 자모 데이터가 없습니다</div>`;
-    else{
-      const max = t[0][1];
-      confChart.innerHTML = t.map(([k,v])=>`
-        <div class="bar-row">
-          <span class="bar-lbl" style="width:84px;flex:0 0 84px">${esc(k)}</span>
-          <span class="bar-track"><i class="bar-fill blue" style="width:${Math.max(4, v/max*100)}%"></i></span>
-          <span class="bar-n">${v}회</span>
-        </div>`).join("");
+    const va = jung(a), vb = jung(b);
+    if(ca && cb && ca!==cb){                          /* 자음이 다를 때만 혼동 자음으로 집계 */
+      const key = ca+"→"+cb;
+      choMap[key] = (choMap[key]||0)+conf[k];
+      return;
     }
-  }
+    if(va && vb && va!==vb){                          /* 자음은 같고 모음만 다를 때 혼동 모음 */
+      const key = va+"→"+vb;
+      jungMap[key] = (jungMap[key]||0)+conf[k];
+    }
+  });
+  const drawConf = (el, map, cls)=>{
+    if(!el) return;
+    const t = topN(map, 12);
+    if(!t.length){ el.innerHTML = `<div class="empty">아직 데이터가 없습니다</div>`; return; }
+    const max = t[0][1];
+    el.innerHTML = t.map(([k,v])=>`
+      <div class="bar-row">
+        <span class="bar-lbl" style="width:64px;flex:0 0 64px">${esc(k)}</span>
+        <span class="bar-track"><i class="bar-fill ${cls}" style="width:${Math.max(4, v/max*100)}%"></i></span>
+        <span class="bar-n">${v}회</span>
+      </div>`).join("");
+  };
+  drawConf(document.getElementById("confChart"), choMap, "blue");
+  drawConf(document.getElementById("confChartV"), jungMap, "");
   const words = sGet("words", {});
   const numWords = sGet("words_num", {});
   const numChart = document.getElementById("numChart");
@@ -3801,6 +3902,19 @@ function renderAbbrList(){
   body.innerHTML = (show.length ? show.map(p=>'<tr><td class="no" style="font-family:var(--mono)">'+esc(p[0])+'</td><td class="title" style="text-align:left;padding-left:14px">'+esc(p[1])+'</td></tr>').join("") : "")
     + (a.length>100 ? '<tr><td colspan="2" style="text-align:center;color:var(--ink-soft);padding:14px 8px">전체 '+a.length+'쌍 — 검색으로 좁혀보세요</td></tr>' : "")
     + (!show.length ? '<tr><td colspan="2" style="text-align:center;color:var(--ink-soft);padding:24px 8px">'+(q?"검색 결과가 없습니다":"약어가 없습니다")+'</td></tr>' : "");
+}
+/* 현재 저장된 약어를 CSV로 내려받기 (엑셀 호환 — BOM + 탭 구분) */
+function downloadAbbr(){
+  const a=getAbbr();
+  if(!a.length){ showToast("내려받을 약어가 없습니다"); return; }
+  const cell=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+  const csv="\ufeff"+"약어\t원문\r\n"+a.map(p=>cell(p[0])+"\t"+cell(p[1])).join("\r\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
+  const el=document.createElement("a");
+  el.href=url; el.download="약어목록_"+fmtDate(new Date())+".csv";
+  document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  showToast("약어 "+a.length+"쌍을 내려받았습니다");
 }
 /* 날짜별 연습 시간 (연습 기록 페이지) */
 function renderDayStats(){
