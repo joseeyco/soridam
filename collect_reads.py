@@ -6,10 +6,10 @@
   1순위 당일 등록분   대통령자료실(president.go.kr/speeches)에서 당일(WRITE_DT 기준 KST) 올라온 연설문
   2순위 제외 이력     대통령자료실 최근 등록분 중 아직 수집되지 않은(과거에 제외됐던) 연설문
   3순위 당일 기사     당일(24시간 이내) 기사에 연설 전문이 실린 경우 — 연설 전문만 발췌
-  4순위 역대 대통령   대통령기록관(pa.go.kr 연설기록)에서 김영삼·김대중·노무현·문재인을
-                      날짜 로테이션으로 고르게 추출
-  5순위 나머지 대통령 대통령기록관의 나머지 대통령 연설문 — 당일 주제 중복을 피해 최대한 다양하게
-논설체: 기존과 동일(일 5편). 출처(src)는 데이터에 기록하지 않는다 (기존 원칙 유지).
+  4순위 역대 대통령   대통령기록관(pa.go.kr 연설기록)에서 김영삼·김대중·노무현·문재인의
+                      연설문을 최근 연설문 순으로, 하루에 대통령이 중복되지 않게 추출
+  5순위 나머지 대통령 대통령기록관의 나머지 대통령(이승만 제외) 연설문 — 당일 주제 중복 방지
+논설체: 일 5편. 출처(신문사)를 데이터에 기록하고 사이트에도 표시한다.
 """
 import os, re, json, sys, time, glob as g
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,10 +23,11 @@ OUT={'speech':'data/speech','column':'data/column'}
 PICKS={'speech':10, 'column':5}   # 연설체 10편(변경) · 논설체 5편(유지)
 
 CRITERIA=('연설문 일 10편 · 우선순위: 배포자료 → 대통령자료실 당일 등록분 → 대통령자료실 최근 미수집분 → '
-          '당일 기사 연설 전문만 발췌 → 대통령기록관 김영삼·김대중·노무현·문재인 로테이션 → '
-          '나머지 대통령(주제 다양화) · 인터넷 기사 700~1,090자(공백 제외), '
-          '자료실·기록관 전문은 300자 이상 전문 수용 · 과거 수집분 중복 금지 · '
-          '과거 연설문은 (a) 오늘과 월·일이 같은 연설문 우선 (b) 최근 연도·날짜 내림차순 (c) 당일 대통령 중복 최소')
+          '당일 기사 연설 전문만 발췌 → 대통령기록관 김영삼·김대중·노무현·문재인 → '
+          '나머지 대통령(박정희·전두환·노태우·최규하·이명박 — 이승만 제외) · '
+          '인터넷 기사 700~1,090자(공백 제외), 자료실·기록관 전문은 300자 이상 전문 수용 · '
+          '과거 수집분 중복 금지 · 과거 연설문은 (a) 허용 대통령의 최근 연설문 순(연도·날짜 내림차순) '
+          '(b) 하루에 같은 대통령이 중복되지 않게 전원 1편씩 돌고 난 뒤 다음 라운드')
 
 def bing_pool(queries, tfilter, max_age_h=24*7):
     seen,out=set(),[]
@@ -241,9 +242,9 @@ def collect_president(count):
 # 목록 API(mList.do)의 응답에 연설 전문(artcont)이 포함되므로 상세 페이지 방문 없이 수집된다.
 PA_LIST='https://www.pa.go.kr/portal/research/speech/mList.do'
 PA_VIEW='https://www.pa.go.kr/research/contents/speech/index.jsp?spMode=view&catid=c_pa02062&artid='
-PA_MAIN=['김영삼','김대중','노무현','문재인']                                    # 4순위 — 고르게 추출
-PA_OTHER=['박정희','전두환','노태우','이승만','최규하','이명박']        # 5순위 — 주제 다양화(박근혜 제외)
-PA_EXCLUDE={'박근혜','윤석열'}                                        # 수집 금지 대통령
+PA_MAIN=['김영삼','김대중','노무현','문재인']                                    # 4순위 — 최근 연설문 순, 하루 대통령 중복 없이
+PA_OTHER=['박정희','전두환','노태우','최규하','이명박']                # 5순위 — 주제 다양화(박근혜·이승만 제외)
+PA_EXCLUDE={'박근혜','윤석열','이승만'}                               # 수집 금지 대통령
 
 def _pa_fetch(url, data=None, timeout=30):
     """pa.go.kr 전용 fetch — 기존 ce.fetch 실패 시 SSL 검증 완화로 재시도(구형 인증서 대비)."""
@@ -262,13 +263,13 @@ def _pa_fetch(url, data=None, timeout=30):
             last=e; time.sleep(1.5*(i+1))
     raise last
 
-def _pa_sort(recs, md):
-    """사용자 지정 순위 — (a) 오늘과 월·일이 같은 연설문 먼저 (b) 최근 연도·날짜 내림차순.
-    md=(월, 일)"""
+def _pa_sort(recs, md=None):
+    """허용 대통령의 최근 연설문 순 — 연도·날짜 내림차순 단일 기준.
+    (md 인수는 호출부 호환용으로만 남긴다)"""
     def key(r):
         m=re.match(r'(\d{4})(\d{2})(\d{2})', str(r.get('speechDate') or ''))
         y,mo,d=(int(m.group(1)),int(m.group(2)),int(m.group(3))) if m else (0,0,0)
-        return (0 if (mo,d)==md else 1, -y, -mo, -d)
+        return (-y, -mo, -d)
     return sorted(recs, key=key)
 
 def _pa_pool(name):

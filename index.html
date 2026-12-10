@@ -452,6 +452,12 @@ select.inp{font-weight:500}
 .cal-head h3{margin:0;display:inline-block}
 .cal-sub{font-size:12px;color:var(--ink-soft);margin-left:10px;font-family:var(--num)}
 .cal-nav{display:flex;align-items:center;gap:6px}
+/* ── 속기 기출 목록 ── */
+.arch-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.arch-list li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--panel)}
+.arch-list a{color:var(--brand);font-weight:700;text-decoration:none}
+.arch-list a:hover{text-decoration:underline}
+.arch-note{color:var(--ink-soft);font-size:12px}
 .cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:6px}
 .cal-dow span{text-align:center;font-size:11.5px;font-weight:700;color:var(--ink-soft)}
 .cal-dow span:first-child{color:var(--rose)}
@@ -557,6 +563,7 @@ select.inp{font-weight:500}
     <a href="#" data-page="pageHistory" onclick="goPage('pageHistory',event)"><span class="dot"></span>연습 기록</a>
     <a href="#" data-page="pageVocab" onclick="goPage('pageVocab',event)"><span class="dot"></span>단어장 관리</a>
     <a href="#" data-page="pageAbbr" onclick="goPage('pageAbbr',event)"><span class="dot"></span>약어 공부</a>
+    <a href="#" data-page="pageArchive" onclick="goPage('pageArchive',event)"><span class="dot"></span>속기 기출</a>
     <a href="#" data-page="pageUser" onclick="goPage('pageUser',event)"><span class="dot"></span>사용자 정보</a>
     <a href="#" data-page="pageQna" onclick="goPage('pageQna',event)"><span class="dot"></span>Q&A</a>
     <div class="help">고객센터<br><b style="font-family:var(--num);color:var(--ink-mid)">0000-0000</b><br>평일 09:00–18:00<br><button class="chip mini" style="margin-top:8px" onclick="goPage('pageQna',event)">문의하기</button></div>
@@ -986,6 +993,40 @@ select.inp{font-weight:500}
         </div>
       </div>
     </div>
+    <!-- ═══ 7.5 속기 기출 ═══ -->
+    <div class="page" id="pageArchive">
+      <div class="board-head">
+        <h1>속기 기출</h1>
+        <div class="sub">속기 자격시험 기출자료와 시험 일정 — <b>공식 기관이 공개한 자료만</b> 연결합니다</div>
+      </div>
+      <div class="chart-card">
+        <h3>한글속기 자격검정 — 일정·출제기준</h3>
+        <div class="desc">대한상공회의소 자격검정 한글속기 시행일정·출제기준은 한국스마트속기협회 공지 게시판에서 공고됩니다</div>
+        <ul class="arch-list">
+          <li>
+            <a href="https://www.smartsteno.org/index.php?mid=notice" target="_blank" rel="noopener">한국스마트속기협회 공지사항 게시판</a>
+            <span class="arch-note">· 2027 대한상공회의소 자격검정 한글속기 시행일정 안내(2026-12-07 공고) · 2027-2029 한글속기 출제기준 안내(2026-07-08 공고)</span>
+          </li>
+        </ul>
+      </div>
+      <div class="chart-card">
+        <h3>필기 기출자료</h3>
+        <ul class="arch-list">
+          <li>
+            <a href="https://www.smartsteno.org/index.php?mid=notice&order_type=desc&page=57&sort_index=title&document_srl=45211&listStyle=viewer" target="_blank" rel="noopener">2017년 1차 한글실시간속기 자격시험 필기 문제은행</a>
+            <span class="arch-note">· 20문항을 문제은행에서 무작위 출제 · 시험시간 10분 · 커트라인 60점</span>
+          </li>
+          <li>
+            <a href="https://www.smartsteno.org/index.php?mid=notice&order_type=asc&sort_index=readed_count&page=12&document_srl=73397&listStyle=viewer" target="_blank" rel="noopener">2019년 1차 한글실시간속기시험 필기시험 정답 공개(1~8급)</a>
+            <span class="arch-note">· 급별 정답 PDF 공고</span>
+          </li>
+        </ul>
+      </div>
+      <div class="chart-card">
+        <h3>기출 지문 연습</h3>
+        <div class="desc">배포 자료(extra_sources.json)로 등록한 기출 지문·오디오는 연설체·논설체 연습 메뉴에 자동으로 반영됩니다</div>
+      </div>
+    </div>
     <!-- ═══ 8. Q&A · 문의 ═══ -->
     <div class="page" id="pageQna">
       <div class="board-head">
@@ -1083,7 +1124,7 @@ function normalizeEditorials(){
     const fitted = fitBody(e.body || "");
     if(fitted) e.body = fitted;
     e.chars = nospaceLen(e.body);
-    if(!e.hdr) e.hdr = (READ_TYPE==="editorial" ? (e.src||"사설") : HDR_OF[READ_TYPE]);
+    if(!e.hdr) e.hdr = (READ_TYPE==="speech" || READ_TYPE==="briefing") ? HDR_OF[READ_TYPE] : (e.src || HDR_OF[READ_TYPE]);
     e.lv = e.chars < 950 ? 1 : (e.chars <= 1050 ? 2 : 3);
   });
 }
@@ -4056,7 +4097,7 @@ document.addEventListener("keydown", ev=>{
           src: p.src || p.outlet || "",
           pres: p.president || "",
           chars: ch,
-          hdr: p.hdr || (READ_TYPE==="editorial" ? (p.src||p.outlet||"사설") : HDR_OF[READ_TYPE]),
+          hdr: p.hdr || ((READ_TYPE==="speech" || READ_TYPE==="briefing") ? HDR_OF[READ_TYPE] : (p.src || p.outlet || HDR_OF[READ_TYPE])),
           body: bodyTxt,
           audio: p.audio || "",
           lv: ch < 950 ? 1 : (ch <= 1050 ? 2 : 3)
