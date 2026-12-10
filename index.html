@@ -452,12 +452,6 @@ select.inp{font-weight:500}
 .cal-head h3{margin:0;display:inline-block}
 .cal-sub{font-size:12px;color:var(--ink-soft);margin-left:10px;font-family:var(--num)}
 .cal-nav{display:flex;align-items:center;gap:6px}
-/* ── 속기 기출 목록 ── */
-.arch-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.arch-list li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--panel)}
-.arch-list a{color:var(--brand);font-weight:700;text-decoration:none}
-.arch-list a:hover{text-decoration:underline}
-.arch-note{color:var(--ink-soft);font-size:12px}
 .cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:6px}
 .cal-dow span{text-align:center;font-size:11.5px;font-weight:700;color:var(--ink-soft)}
 .cal-dow span:first-child{color:var(--rose)}
@@ -563,7 +557,6 @@ select.inp{font-weight:500}
     <a href="#" data-page="pageHistory" onclick="goPage('pageHistory',event)"><span class="dot"></span>연습 기록</a>
     <a href="#" data-page="pageVocab" onclick="goPage('pageVocab',event)"><span class="dot"></span>단어장 관리</a>
     <a href="#" data-page="pageAbbr" onclick="goPage('pageAbbr',event)"><span class="dot"></span>약어 공부</a>
-    <a href="#" data-page="pageArchive" onclick="goPage('pageArchive',event)"><span class="dot"></span>속기 기출</a>
     <a href="#" data-page="pageUser" onclick="goPage('pageUser',event)"><span class="dot"></span>사용자 정보</a>
     <a href="#" data-page="pageQna" onclick="goPage('pageQna',event)"><span class="dot"></span>Q&A</a>
     <div class="help">고객센터<br><b style="font-family:var(--num);color:var(--ink-mid)">0000-0000</b><br>평일 09:00–18:00<br><button class="chip mini" style="margin-top:8px" onclick="goPage('pageQna',event)">문의하기</button></div>
@@ -993,40 +986,6 @@ select.inp{font-weight:500}
         </div>
       </div>
     </div>
-    <!-- ═══ 7.5 속기 기출 ═══ -->
-    <div class="page" id="pageArchive">
-      <div class="board-head">
-        <h1>속기 기출</h1>
-        <div class="sub">속기 자격시험 기출자료와 시험 일정 — <b>공식 기관이 공개한 자료만</b> 연결합니다</div>
-      </div>
-      <div class="chart-card">
-        <h3>한글속기 자격검정 — 일정·출제기준</h3>
-        <div class="desc">대한상공회의소 자격검정 한글속기 시행일정·출제기준은 한국스마트속기협회 공지 게시판에서 공고됩니다</div>
-        <ul class="arch-list">
-          <li>
-            <a href="https://www.smartsteno.org/index.php?mid=notice" target="_blank" rel="noopener">한국스마트속기협회 공지사항 게시판</a>
-            <span class="arch-note">· 2027 대한상공회의소 자격검정 한글속기 시행일정 안내(2026-12-07 공고) · 2027-2029 한글속기 출제기준 안내(2026-07-08 공고)</span>
-          </li>
-        </ul>
-      </div>
-      <div class="chart-card">
-        <h3>필기 기출자료</h3>
-        <ul class="arch-list">
-          <li>
-            <a href="https://www.smartsteno.org/index.php?mid=notice&order_type=desc&page=57&sort_index=title&document_srl=45211&listStyle=viewer" target="_blank" rel="noopener">2017년 1차 한글실시간속기 자격시험 필기 문제은행</a>
-            <span class="arch-note">· 20문항을 문제은행에서 무작위 출제 · 시험시간 10분 · 커트라인 60점</span>
-          </li>
-          <li>
-            <a href="https://www.smartsteno.org/index.php?mid=notice&order_type=asc&sort_index=readed_count&page=12&document_srl=73397&listStyle=viewer" target="_blank" rel="noopener">2019년 1차 한글실시간속기시험 필기시험 정답 공개(1~8급)</a>
-            <span class="arch-note">· 급별 정답 PDF 공고</span>
-          </li>
-        </ul>
-      </div>
-      <div class="chart-card">
-        <h3>기출 지문 연습</h3>
-        <div class="desc">배포 자료(extra_sources.json)로 등록한 기출 지문·오디오는 연설체·논설체 연습 메뉴에 자동으로 반영됩니다</div>
-      </div>
-    </div>
     <!-- ═══ 8. Q&A · 문의 ═══ -->
     <div class="page" id="pageQna">
       <div class="board-head">
@@ -1124,7 +1083,7 @@ function normalizeEditorials(){
     const fitted = fitBody(e.body || "");
     if(fitted) e.body = fitted;
     e.chars = nospaceLen(e.body);
-    if(!e.hdr) e.hdr = (READ_TYPE==="speech" || READ_TYPE==="briefing") ? HDR_OF[READ_TYPE] : (e.src || HDR_OF[READ_TYPE]);
+    if(!e.hdr) e.hdr = (READ_TYPE==="editorial" ? (e.src||"사설") : HDR_OF[READ_TYPE]);
     e.lv = e.chars < 950 ? 1 : (e.chars <= 1050 ? 2 : 3);
   });
 }
@@ -1250,13 +1209,26 @@ function guardRun(action){
   if(!runningNow()){ action(); return; }
   if(confirm("테스트중입니다. 중지하시겠습니까?")){
     stopRun(); stopHear();
+    try{ revealed = 0; elapsedBase = 0; clearTypingState(); renderPrompt(); }catch(e){}
     action();
   }
+}
+/* 중지·설정 변경 후 '처음부터 다시' 상태로 — 입력칸 글자까지 비운다 */
+function clearTypingState(){
+  const ty=document.getElementById("typer"); if(ty) ty.value="";
+  firstKeyAt=lastKeyAt=null;
+  accWrong={}; accRun=0;
+  const awb=document.getElementById("accWrongBox"); if(awb) awb.classList.remove("show");
+  const gr=document.getElementById("grading"); if(gr) gr.classList.remove("show");
+  const cb=document.getElementById("compareBox"); if(cb){ cb.style.display="none"; cb.innerHTML=""; }
+  testStarted=false; setGradeVisible(false); showTestUI(true);
+  resetTimes();
 }
 function confirmAbort(){
   if(!runningNow()) return true;
   if(confirm("테스트중입니다. 중지하시겠습니까?")){
     stopRun(); stopHear(); revealed = 0; elapsedBase = 0;
+    clearTypingState();
     renderPrompt(); updateTimes(); updateStats();
     return true;
   }
@@ -1553,6 +1525,42 @@ if(document.fonts && document.fonts.ready){
 let __rszT=null;
 window.addEventListener("resize",()=>{ clearTimeout(__rszT); __rszT=setTimeout(()=>{ try{ renderPrompt(); syncTyperScroll(); }catch(e){} },120); });
 let rafId=null, runT0=0, runBaseRevealed=0, runBaseK=0;
+let holdAt=-1, holdT0=0, holdAccum=0;
+/* ── 보고치기 1줄 모드: 줄이 꽉 차면 다음 줄로 넘어가기 전에 여유를 준다 ──
+   지금 노출 중인 줄의 끝(줄 경계)에서 약 5글자 분량만큼 머문 뒤 다음 줄로 진행한다.
+   여유 시간은 현재 속도(cpm)에 정비례 — 5글자를 치는 데 걸리는 시간과 같다. */
+let _leKey="", _leEnds=[];
+function promptLineEnds(){
+  const box=document.getElementById("promptBox");
+  if(!box || !target) return [];
+  const M=promptMetrics(box);
+  const cs=getComputedStyle(box);
+  const w=Math.max(80, box.clientWidth - M.padL - M.padR);
+  const key=[w,cs.fontFamily,cs.fontSize,cs.fontWeight,cs.letterSpacing,target.length,target.slice(0,40)].join("|");
+  if(_leKey===key) return _leEnds;
+  const g=document.createElement("div");
+  g.style.cssText="position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;word-break:break-all;"
+    +`width:${w}px;font-family:${cs.fontFamily};font-size:${cs.fontSize};font-weight:${cs.fontWeight};line-height:${cs.lineHeight};letter-spacing:${cs.letterSpacing};`;
+  const flow=document.createElement("div");
+  flow.className="pflow";
+  const frag=document.createDocumentFragment();
+  const spans=[];
+  for(let i=0;i<target.length;i++){
+    const sp=document.createElement("span");
+    sp.textContent=target[i];
+    spans.push(sp); frag.appendChild(sp);
+  }
+  flow.appendChild(frag); g.appendChild(flow); document.body.appendChild(g);
+  const tops=[];
+  for(let i=0;i<spans.length;i++) tops.push(spans[i].getBoundingClientRect().top);
+  g.remove();
+  const ends=[];
+  for(let i=1;i<tops.length;i++){ if(Math.abs(tops[i]-tops[i-1])>1) ends.push(i); }
+  _leKey=key; _leEnds=ends;
+  return ends;
+}
+/* 5글자 분량의 여유 시간(ms) — 속도가 빠를수록 짧아진다 */
+function lineHoldMs(){ return 5/Math.max(50, +cpm||110)*60000; }
 /* 노출 속도를 순수 자수 기준으로: 공백·기호를 제외한 한글/숫자 글자 수로 분당속도를 계산 (요청 1) */
 function makeNsList(text){ const a=[]; for(let i=0;i<text.length;i++){ const ch=text[i]; if(!/\s/.test(ch) && /[가-힣ㄱ-ㅎ0-9a-zA-Z]/.test(ch)) a.push(i); } return a; }
 function cntForIdx(list,i){ let k=0; while(k<list.length && list[k]<i) k++; return k; }
@@ -1574,18 +1582,40 @@ function snapEndOf(text, n){
 }
 function revealLoop(){
   if(!running) return;
-  const sec=(performance.now()-runT0)/1000;
+  const sec=(performance.now()-runT0-holdAccum)/1000;
   const k = runBaseK + Math.floor(sec*cpm/60);
   let n = k<=0 ? 0 : (k>=nsList.length ? target.length : nsList[k-1]+1);
   n = snapEndOf(target, n);
-  if(n!==revealed){ revealed=n; renderPrompt(); updateTimes(); }
+  /* 1줄 모드: 줄 끝에 닿으면 잠시 머물렀다가 다음 줄로 (여유 중에는 진행 시간을 멈춰 둔다) */
+  if(showLines===1){
+    const ends=promptLineEnds();
+    let L=null;
+    for(let i=0;i<ends.length;i++){
+      if(ends[i]>revealed && ends[i]<target.length){ L=ends[i]; break; }
+    }
+    if(L!==null && n>=L){
+      if(holdAt!==L){ holdAt=L; holdT0=performance.now(); n=L; }
+      else if(performance.now()-holdT0 < lineHoldMs()){ n=L; }
+      else { holdAccum += performance.now()-holdT0; holdAt=-1; }
+    }
+  }
+  if(n>revealed){ revealed=n; renderPrompt(); updateTimes(); }
   if(revealed>=target.length){ stopRun(); return; }
   rafId=requestAnimationFrame(revealLoop);
 }
 function fmt(s){ s=Math.max(0,Math.round(s)); return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }
 function updateTimes(){
   const k = cntForIdx(nsList, revealed);
-  const remain = (nsList.length - k) / cpm * 60;
+  let remain = (nsList.length - k) / cpm * 60;
+  /* 1줄 모드: 남은 줄 경계마다 5글자 분량의 여유가 붙으므로 남은 시간에 함께 계산한다 */
+  if(showLines===1){
+    try{
+      const ends=promptLineEnds();
+      let hl=0;
+      for(let i=0;i<ends.length;i++){ if(ends[i]>revealed && ends[i]<target.length) hl++; }
+      remain += hl*lineHoldMs()/1000;
+    }catch(e){}
+  }
   const el = elapsedBase + (startAt ? (Date.now()-startAt)/1000 : 0);
   const le = document.getElementById("tRemain");
   if(le){
@@ -1613,6 +1643,7 @@ function beginRun(){
   focusTyper();
   const ty0=document.getElementById("typer"); if(ty0) ty0.placeholder="";
   runT0 = performance.now(); runBaseRevealed = revealed;
+  holdAt = -1; holdAccum = 0;
   runBaseK = cntForIdx(nsList, revealed);
   eTimer = setInterval(updateTimes, 1000);
   revealLoop();
@@ -2686,6 +2717,7 @@ function resetAll(){
 }
 function resetTimes(){
   prevRemain=Infinity; warnFlashUntil=0;
+  holdAt=-1; holdT0=0; holdAccum=0;
   rebuildNsList();
   const tt=document.getElementById("tTotal");
   if(tt) tt.textContent=fmt(nsList.length/cpm*60);
@@ -4097,7 +4129,7 @@ document.addEventListener("keydown", ev=>{
           src: p.src || p.outlet || "",
           pres: p.president || "",
           chars: ch,
-          hdr: p.hdr || ((READ_TYPE==="speech" || READ_TYPE==="briefing") ? HDR_OF[READ_TYPE] : (p.src || p.outlet || HDR_OF[READ_TYPE])),
+          hdr: p.hdr || (READ_TYPE==="editorial" ? (p.src||p.outlet||"사설") : HDR_OF[READ_TYPE]),
           body: bodyTxt,
           audio: p.audio || "",
           lv: ch < 950 ? 1 : (ch <= 1050 ? 2 : 3)
