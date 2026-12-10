@@ -822,7 +822,17 @@ select.inp{font-weight:500}
         </thead>
         <tbody id="hBody"></tbody>
       </table>
-      <div class="accwrong" id="sessDetail" style="margin-top:12px"></div>
+    </div>
+    <!-- ═══ 4-1. 기록 상세 (전용 페이지) ═══ -->
+    <div class="page" id="pageSessDetail">
+      <div class="board-head">
+        <h1>기록 상세</h1>
+        <div class="sub">채점 결과와 오답 내역 · 붙여넣기로 내보낼 수 있습니다</div>
+      </div>
+      <div class="btn-row" style="margin-bottom:12px">
+        <button class="btn" onclick="goPage('pageHistory')">← 연습 기록으로</button>
+      </div>
+      <div class="accwrong" id="sessDetail" style="margin-top:0"></div>
     </div>
     <!-- ═══ 5. 취약 글자 통계 ═══ -->
 
@@ -3408,9 +3418,9 @@ function openSessDetail(id){
     + `<div class="btn-row"><button class="btn primary" onclick="practiceSessionWrong('${id}')">▶ 틀린문장 연습하기</button>`
     + `<button class="btn" onclick="practiceSessionWrongOne('${id}')">▶ 한문장 연습하기</button>`
     + `<button class="btn" onclick="copySessResult('${id}')" title="채점결과와 오답내역을 클립보드로 복사합니다 — 원하는 곳에 붙여넣기(Ctrl+V)">결과 복사 (붙여넣기)</button>`
-    + `<button class="btn ghost" onclick="document.getElementById('sessDetail').style.display='none'">닫기</button></div>`;
+    + `<button class="btn ghost" onclick="goPage('pageHistory')">닫기</button></div>`;
   box.style.display="flex";
-  box.scrollIntoView({behavior:"smooth", block:"nearest"});
+  goPage("pageSessDetail");
 }
 /* 한문장 연습하기 — 선택한 기록의 틀린 문장을 한 문장씩 반복 */
 function practiceSessionWrongOne(id){
