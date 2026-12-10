@@ -103,10 +103,13 @@ jobs:
             exit 1
           fi
           # 실패를 절대 조용히 넘기지 않는다 — 전체 로그를 남기고 run을 실패로 표시한다.
+          ffmpeg -version 2>/dev/null | head -1 || echo "ffmpeg 없음!"
           if python make_chirp_audio.py --keep-days 90 --max-chars 40000 2>&1 | tee /tmp/chirp.log; then
             echo "낭독 오디오 생성 성공"
           else
             echo "::error::낭독 오디오 생성 실패 — Google TTS API 응답 원문:"
+            mkdir -p qa
+            cp /tmp/chirp.log qa/tts_error.log   # 저장소 커밋 단계에서 함께 올라가 진단용으로 남는다
             tail -40 /tmp/chirp.log
             exit 1
           fi
@@ -116,7 +119,7 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ audio/
+          git add data/ audio/ qa/
           git diff --cached --quiet && echo "변화 없음" || git commit -m "사설 수집+낭독오디오 $(date -u -d '+9 hours' +%Y-%m-%d)"
           git push
 
