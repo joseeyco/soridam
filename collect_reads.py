@@ -272,22 +272,28 @@ def _pa_sort(recs, md):
         return (0 if (mo,d)==md else 1, -y, -mo, -d)
     return sorted(recs, key=key)
 
-def _pa_pool(name):
-    """대통령 1명의 연설기록 최근 3페이지(60건) — 최근 분부터 내림차순으로 훑기 위해 앞 페이지부터 모은다.
-    (정렬은 _pa_sort 가 월·일 일치 → 최신순으로 다시 한다)"""
-    rows=[]; pages=1
-    for pg in range(1,4):
-        payload=urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageNo':str(pg),'damPst':name}).encode()
+def _pa_pool(name, max_pages=12):
+    """대통령 1명의 연설기록 수집.
+    ★ 서버가 POST 바디와 pageNo 를 무시하므로 반드시 GET 쿼리스트링 + pageIndex 로 요청한다.
+      (POST 로 보내면 필터가 무시되어 항상 이승만 1948년 자료만 돌아온다 — 2026-12-11 수정)
+    목록은 오래된 순(p1=취임 초)이므로 최근 연설문을 얻으려면 마지막 페이지부터 거꾸로 훑는다."""
+    def q(pg):
+        return urllib.parse.urlencode({'spMode':'list','catid':'c_pa02062','pageIndex':str(pg),'damPst':name})
+    first=json.loads(_pa_fetch(f"{PA_LIST}?{q(1)}").decode('utf-8','replace'))
+    total=int((first.get('paginationInfo') or {}).get('totalPageCount') or 1) or 1
+    rows=list(first.get('resultList',[]) or [])
+    seen={r.get('artid') for r in rows}
+    pg=total; got=1
+    while got<max_pages and pg>1:
         try:
-            j=json.loads(_pa_fetch(PA_LIST, data=payload).decode('utf-8','replace'))
+            jx=json.loads(_pa_fetch(f"{PA_LIST}?{q(pg)}").decode('utf-8','replace'))
         except Exception as e:
-            if pg==1: raise
-            print(f'  기록관 {pg}페이지 조회 실패({name}): {e}', file=sys.stderr)
-            break
-        pages=int((j.get('paginationInfo') or {}).get('totalPageCount') or pages) or pages
-        rows.extend(j.get('resultList',[]) or [])
-        if pg>=pages: break
-        time.sleep(0.3)
+            print(f'  기록관 {pg}페이지 조회 실패({name}): {e}', file=sys.stderr); break
+        for r in (jx.get('resultList') or []):
+            if r.get('artid') in seen: continue
+            seen.add(r.get('artid')); rows.append(r)
+        got+=1; pg-=1
+        time.sleep(0.25)
     return rows
 
 def _pa_body(ac):
@@ -341,6 +347,8 @@ def collect_pa(count, presidents, enforce_topic=True):
                     ac=rec.get('artcont')
                     if name in PA_EXCLUDE: continue
                     if not subj or not ac: continue
+                    if str(rec.get('catnm') or '') in ('연설음성','연설동영상'): continue   # 캡션이라 본문이 아님
+
                     url=PA_VIEW+str(rec.get('artid') or '').strip()
                     if ('u',ce.norm_url(url)) in prev or ('t',ce.title_key(subj)) in prev: continue
                     txt=_pa_body(ac)
