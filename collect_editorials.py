@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """소담 사설 자동수집기 v6 — 무료 Bing News RSS 기반 (GitHub Actions 매일 04:00 KST 실행용)
 
+v9 분량대 조정 : 하한을 700자 → 600자로 확대하고, 600~699자 사설을 10편 중 약 4편(40%) 우선 확보
+                (짧은 지문 피로도 완화 · 1,100자 상한과 발췌 규칙은 기존 그대로 유지)
+
 v6 변경점 (v5 대비) — 데이터 검증에서 확인된 5개 결함 대응
  v8 정치 사설 후순위 : 제목 기반 정치 주제 판정 → 정치 사설은 비정치 후보로 10편을
                        채우지 못했을 때만 최후 보충으로 사용 (사용자 지정 우선순위)
@@ -43,7 +46,9 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 CTX = ssl.create_default_context()
 
-MIN_CHARS = 700          # 공백 제외 최소
+MIN_CHARS = 600          # 공백 제외 최소 (v9: 700 → 600 확대)
+SHORT_MAX = 700          # 600~699자 = '짧은 사설' 밴드
+SHORT_TARGET = 4         # 10편 중 약 4편(40%)을 짧은 사설로 우선 확보
 MAX_EXCL = 1100          # 1,100 '미만'만 허용
 EXCERPT_CAP = 1090       # 발췌 시 목표 상한
 TARGET_CHARS = 900       # 후보 정렬 기준점
@@ -918,13 +923,13 @@ def extract_text(url, base_domain):
 
 
 # ─────────────────────────────────────────────────────────────
-# 길이 맞춤: 700 ≤ 공백제외 글자수 < 1,100 (초과분은 문장 단위로 자동발췌)
+# 길이 맞춤: 600 ≤ 공백제외 글자수 < 1,100 (초과분은 문장 단위로 자동발췌)
 # ─────────────────────────────────────────────────────────────
 SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"”’'」)])\s+")
 
 
 def fit_length(text):
-    """returns (본문, 발췌여부). 700자 미만이면 (None, False)."""
+    """returns (본문, 발췌여부). 600자 미만이면 (None, False)."""
     total = nospace(text)
     if total < MIN_CHARS:
         return None, False
@@ -946,6 +951,11 @@ def fit_length(text):
             break
     res = "\n".join(out).strip()
     return (res, True) if MIN_CHARS <= nospace(res) < MAX_EXCL else (None, False)
+
+
+def is_short(c):
+    """600~699자 밴드(짧은 사설) 여부 — 10편 중 약 4편(40%) 우선 확보 대상."""
+    return MIN_CHARS <= c["chars"] < SHORT_MAX
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1108,10 +1118,12 @@ def main():
     order = list(OUTLETS.items())
     random.Random(TODAY.strftime("%Y%m%d")).shuffle(order)      # 신문사 순서 편향 제거
 
+    short_need = SHORT_TARGET                # v9: 600~699자 4편(40%) 우선 확보
     chosen, deferred, topic_skipped = [], [], 0
     for name, domain in order:
         if len(chosen) >= PICK:
             break
+        fallback = None
         for c in collect_outlet(name, domain, hist):
             if any(same_topic(c["profile"], x["profile"]) for x in chosen):
                 topic_skipped += 1
@@ -1119,8 +1131,15 @@ def main():
             if c.get("political"):              # v8: 정치 사설은 일단 이연 — 비정치 후보가 모자랄 때만 사용
                 deferred.append(c)
                 continue
-            chosen.append(c)                    # 신문사당 1편
-            break
+            if short_need > 0 and is_short(c):  # v9: 짧은 사설 쿼터가 남아 있으면 우선 채움
+                chosen.append(c)                # 신문사당 1편
+                short_need -= 1
+                fallback = None
+                break
+            if fallback is None:
+                fallback = c                    # 첫 통과 후보 — 쿼터가 남아 있으면 짧은 사설을 먼저 찾아봄
+        if fallback is not None and len(chosen) < PICK:
+            chosen.append(fallback)             # 신문사당 1편
         time.sleep(1.0)
 
     # v8 정치 사설 보충 — 비정치 후보로 10편을 채우지 못했을 때만 (가장 후순위)
@@ -1137,7 +1156,9 @@ def main():
 
     # 미달 시 완화 조건으로 보충 (동일주제 금지 · 과거 중복 금지 · 1,100자 미만 유지)
     def relaxed_fill(ignore_topic=False):
-        """v6: 신문사 1편 룰 유지(이미 뽑힌 신문사는 건너뜀) · 분량 하한 700자 유지."""
+        """v6: 신문사 1편 룰 유지(이미 뽑힌 신문사는 건너뜀) · 분량 하한 600자 유지 ·
+        v9: 남은 '짧은 사설' 쿼터는 밴드 내 후보가 나올 때 계속 집계."""
+        nonlocal short_need
         added = 0
         for name, domain in order:
             if len(chosen) >= PICK:
@@ -1149,6 +1170,8 @@ def main():
                     continue
                 c["relaxed"] = True
                 chosen.append(c)
+                if short_need > 0 and is_short(c):
+                    short_need -= 1
                 added += 1
                 break
             time.sleep(1.0)
@@ -1181,7 +1204,8 @@ def main():
         })
     out = {
         "date": TODAY.strftime("%Y-%m-%d"),
-        "criteria": "700~1,099자(공백 제외) · 초과분은 문장 단위 자동발췌 · 과거 수집분/동일 주제/동일 신문사 제외 · "
+        "criteria": "600~1,099자(공백 제외) · 600~699자를 10편 중 약 4편(40%) 우선 확보 · 초과분은 문장 단위 자동발췌 · "
+                    "과거 수집분/동일 주제/동일 신문사 제외 · "
                     "정치 주제 사설은 가장 후순위(비정치 후보로 미달 시에만 보충) · "
                     "미달분은 완화 조건(동일주제X·과거중복X·1,100자 미만)으로 보충 · 길이 오름차순 1~10번",
         "collected_at": TODAY.isoformat(timespec="seconds"),
