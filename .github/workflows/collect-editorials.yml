@@ -86,6 +86,20 @@ jobs:
           workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
           service_account: ${{ env.GCP_TTS_SA_EMAIL }}
 
+      # 2026-12 ubuntu 러너 이미지에서 ffmpeg가 기본 미탑재로 확인됨 (qa/tts_error.log 참고) —
+      # ffmpeg 없으면 make_chirp_audio.py 가 인코더 확인 단계에서 즉시 크래시했음
+      - name: ffmpeg 설치 (낭독 오디오 인코딩용)
+        if: always()
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -1
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libopus \
+            && echo "libopus 인코더 확인" \
+            || echo "::warning::libopus 인코더가 보이지 않습니다 — 오디오 인코딩이 실패할 수 있습니다"
+
       - name: 고품질 낭독 오디오 생성 (Google Chirp 3 HD · 월 100만 자 무료)
         if: always()
         run: |
