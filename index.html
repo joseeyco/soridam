@@ -1875,6 +1875,7 @@ function toggleHear(){
 function startHearPlayback(text){
   focusTyper();           /* 듣고치기 시작 → 바로 입력 가능 */
   playing = true; hearPaused = false;
+  window.__hTts = null;   /* 오디오 파일 재생 경로 — 브라우저 TTS 체인 상태는 off */
   if(!hStart) hStart = Date.now();
   setHearBtn(true);
   document.getElementById("hbar").style.width = "0%";
@@ -1958,22 +1959,26 @@ function startHearTTS(body, fallbackMsg){
   const chunks = speechChunks(body);
   const isLoop = (body===target);
   let ci = 0;
+  window.__hTts = {chunks:chunks, active:true, ci:0};   /* 일시정지 시 현재 문장 위치를 기록하기 위한 상태 */
   const speakNext = ()=>{
-    if(!playing) return;
+    if(!playing || hearPaused) return;
     if(ci>=chunks.length){
       clearInterval(window.__hbTts);
+      if(window.__hTts) window.__hTts.active = false;
       if(bar) bar.style.width = "100%";
       if(loopOne && isLoop){ setTimeout(()=>{ if(playing) startHearPlayback(loopSegment()); }, 300); }
       else stopHear();
       return;
     }
     const c = chunks[ci++];
+    if(window.__hTts) window.__hTts.ci = ci;
     try{
       const u = new SpeechSynthesisUtterance(c.t);
       u.lang = "ko-KR"; u.rate = rate; u.pitch = HEAR_PITCH; u.volume = 1;
       const hv = getHearVoice(); if(hv){ try{ u.voice = hv; }catch(e){} }   /* 가장 자연스러운 한국어 음성 자동 선택 */
-      u.onend = ()=>{ if(!playing) return; setTimeout(speakNext, c.pause||0); };
+      u.onend = ()=>{ if(!playing || hearPaused) return; setTimeout(speakNext, c.pause||0); };
       u.onerror = ()=>{
+        if(!playing || hearPaused) return;   /* 일시정지 중 취소(cancel)로도 onerror 가 뜰 수 있다 — 오류로 보지 않는다 */
         clearInterval(window.__hbTts);
         showToast("음성 재생에 실패했습니다 — 브라우저 음성 출력 상태를 확인해 주세요");
         if(playing) stopHear();
@@ -1992,7 +1997,9 @@ function pauseHear(){
   if(!playing || hearPaused) return false;
   hearPaused = true;
   try{ if(hearAudio) hearAudio.pause(); }catch(e){}
-  try{ if(window.speechSynthesis) speechSynthesis.pause(); }catch(e){}
+  /* Chrome 의 온라인(구글·Natural) 음성은 pause() 를 무시하고 말을 계속하는 경우가 많다 —
+     확실하게 cancel 로 끊고, 재개 시 기록해 둔 현재 문장부터 다시 읽는다 */
+  try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
   clearInterval(window.__hb); clearInterval(window.__hbTts);
   if(hStart){ hElapsedBase += (Date.now()-hStart)/1000; hStart = null; }
   setHearBtn(false);
@@ -2005,6 +2012,12 @@ function resumeHear(){
   if(!hStart) hStart = Date.now();
   const a=hearAudio;
   if(a && a.src && a.paused){ a.play().catch(()=>{}); }
+  /* 브라우저 TTS 는 cancel 로 끊었으므로 resume 이 무의미하다 — 기록된 현재 문장부터 다시 읽는다 */
+  const st = window.__hTts;
+  if(st && st.active){
+    const rest = st.chunks.slice(Math.max(0,(st.ci||1)-1)).map(c=>c.t).join(" ");
+    if(rest && rest.trim()){ startHearTTS(rest); setHearBtn(true); return true; }
+  }
   try{ if(window.speechSynthesis) speechSynthesis.resume(); }catch(e){}
   clearInterval(window.__hb);
   window.__hb = setInterval(()=>{
@@ -2017,6 +2030,7 @@ function resumeHear(){
 }
 function stopHear(){
   playing = false; hearPaused = false;
+  window.__hTts = null;
   if(hCdTimer){ clearInterval(hCdTimer); hCdTimer = null; }
   try{ speechSynthesis.cancel(); }catch(e){}
   clearInterval(window.__hb);
@@ -2025,6 +2039,20 @@ function stopHear(){
   if(hStart){ hElapsedBase += (Date.now()-hStart)/1000; hStart = null; }
   setHearBtn(false);
 }
+/* ── 페이지 이탈 시 재생 강제 중지 ──
+   새로고침·탭 닫기·다른 사이트 이동 시 Chrome 의 speechSynthesis 는 페이지가 사라진 뒤에도
+   소리를 내는 경우가 있다 — pagehide·beforeunload·visibilitychange 에서 모두 확실히 끊는다 */
+function killAllPlayback(){
+  playing = false; hearPaused = false;
+  try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
+  if(hearAudio){ try{ hearAudio.pause(); }catch(e){} hearAudio.onended=null; hearAudio.ontimeupdate=null; }
+  clearInterval(window.__hb); clearInterval(window.__hbTts);
+  if(hCdTimer){ clearInterval(hCdTimer); hCdTimer = null; }
+  window.__hTts = null;
+}
+window.addEventListener("pagehide", killAllPlayback);
+window.addEventListener("beforeunload", killAllPlayback);
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden && (playing||hearPaused)) stopHear(); });
 function toggleLoop(){
   loopOne = !loopOne;
   document.getElementById("chipLoop").classList.toggle("on", loopOne);
@@ -4204,6 +4232,7 @@ document.addEventListener("keydown", ev=>{
 .quiz-result .big{font-family:var(--num);font-size:38px;font-weight:700;color:var(--title)}
 @media(max-width:640px){.quiz-stage{padding:24px 18px 20px}.quiz-prompt{min-height:84px}.quiz-top{flex-wrap:wrap}}
 </style>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
