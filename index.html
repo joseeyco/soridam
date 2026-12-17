@@ -2095,6 +2095,11 @@ function normMap(s){
   /* 약어·고유명사 사전 — 글자별 읽기와 실제 읽기가 다른 것들 (NATO=나토 등).
      사전에 없는 영문은 기존대로 글자별 이름으로 읽는다 (UN=유엔, GDP=지디피) */
   const ACRONYMS=[["UNICEF","유니세프"],["UNESCO","유네스코"],["KOSDAQ","코스닥"],["ASEAN","아세안"],["KOSPI","코스피"],["SEOUL","서울"],["NATO","나토"],["OPEC","오펙"],["FIFA","피파"],["NASA","나사"],["APEC","아펙"],["KIA","기아"]];
+  /* 단위 기호 — 영문 표기(MW)와 한글 단위명(메가와트)을 모두 정답으로 인정한다.
+     긴 토큰부터 먼저 검사한다(kWh → kW → W 순). 1글자 단위는 숫자 바로 뒤일 때만 단위로 본다 */
+  const UNITS=[["kcal","킬로칼로리"],["kWh","킬로와트시"],["MWh","메가와트시"],["GWh","기가와트시"],["TWh","테라와트시"],["mmHg","수은주밀리미터"],["kHz","킬로헤르츠"],["MHz","메가헤르츠"],["GHz","기가헤르츠"],["hPa","헥토파스칼"],["kPa","킬로파스칼"],["MPa","메가파스칼"],["Wh","와트시"],["kW","킬로와트"],["MW","메가와트"],["GW","기가와트"],["TW","테라와트"],["mW","밀리와트"],["Hz","헤르츠"],["Pa","파스칼"],["km","킬로미터"],["cm","센티미터"],["mm","밀리미터"],["kg","킬로그램"],["mg","밀리그램"],["mL","밀리리터"],["mV","밀리볼트"],["kV","킬로볼트"],["mA","밀리암페어"],["kJ","킬로줄"],["dB","데시벨"],["ppm","피피엠"],["ha","헥타르"],["cal","칼로리"],["min","분"],["sec","초"],["W","와트"],["m","미터"],["g","그램"],["t","톤"],["L","리터"],["s","초"],["h","시간"],["V","볼트"],["A","암페어"],["J","줄"]];
+  /* 유니코드 단위 기호(㎢·㎝·㎿ …) */
+  const UNIT_SYM={"㎢":"제곱킬로미터","㎡":"제곱미터","㎥":"세제곱미터","㎞":"킬로미터","㎝":"센티미터","㎜":"밀리미터","㎏":"킬로그램","㎎":"밀리그램","㎖":"밀리리터","㎗":"데시리터","㎿":"메가와트","㎾":"킬로와트","㎒":"메가헤르츠","㎑":"킬로헤르츠","㎓":"기가헤르츠","㎐":"헤르츠","㎩":"파스칼","㎪":"킬로파스칼","㎫":"메가파스칼","℃":"섭씨","°C":"섭씨","°":"도"};
   const chars=[], sp=[], oi=[], oe=[];   /* sp: 0=공백없음 1=공백 2=줄바꿈 */
   let last=-1;
   const push=(str,o,e)=>{ const en=(e==null?o+1:e); for(const c of str){ chars.push(c); sp.push(0); oi.push(o); oe.push(en); } if(str.length) last=chars.length-1; };
@@ -2129,6 +2134,18 @@ function normMap(s){
     if(ch==="&"||ch==="＆"){ push("앤",i,i+1); i++; continue; }
   /* 영문은 한글 이름으로 (AI=에이아이) */
     if(/[a-zA-Z]/.test(ch)){
+      /* 단위 기호를 먼저 본다 — MW는 '엠더블유'가 아니라 '메가와트'로 환산 */
+      let unitHit=false;
+      const pv=(i>0?s[i-1]:"");
+      if(!/[a-zA-Z]/.test(pv)){
+        for(const [u,ko] of UNITS){
+          if(s.slice(i,i+u.length).toUpperCase()!==u.toUpperCase()) continue;
+          if(/[a-zA-Z]/.test(s[i+u.length]||"")) continue;
+          if(u.length===1 && !/[0-9]/.test(pv)) continue;
+          push(ko,i,i+u.length); i+=u.length; unitHit=true; break;
+        }
+      }
+      if(unitHit) continue;
       let acroHit=false;
       for(const [en,ko] of ACRONYMS){
         if(s.slice(i,i+en.length).toUpperCase()===en && !/[a-zA-Z]/.test(s[i+en.length]||"")){
@@ -2139,6 +2156,13 @@ function normMap(s){
       const conv=LM[ch.toUpperCase()]||""; if(conv) push(conv,i,i+1); i++; continue;
     }
     if(/[가-힣ㄱ-ㅎ]/.test(ch)){ push(ch,i,i+1); i++; continue; }
+    if(ch==="μ"||ch==="µ"){   /* 마이크로 단위: μm·μs·μg·μL … */
+      const mu={"μm":"마이크로미터","μs":"마이크로초","μg":"마이크로그램","μL":"마이크로리터","μl":"마이크로리터","μV":"마이크로볼트","μA":"마이크로암페어","μW":"마이크로와트"};
+      const mk=s.slice(i,i+2); const mv=mu[mk]||mu[mk.replace("µ","μ")];
+      if(mv){ push(mv,i,i+2); i+=2; continue; }
+    }
+    if(s.slice(i,i+2)==="°C"){ push("섭씨",i,i+2); i+=2; continue; }
+    if(UNIT_SYM[ch]){ push(UNIT_SYM[ch],i,i+1); i++; continue; }
     i++;   /* 기호·문장부호는 제외 */
   }
   /* 한글 수사 표기 통일 · '일십/일백/일천/일만' 생략형 인정 */
@@ -2162,6 +2186,12 @@ function normMap(s){
   /* 글자별로 읽은 한글 약어(엔에이티오)를 통 읽기(나토)로 통일 — 어느 쪽으로 쳐도 정답 */
   const ACRO_ALIAS=[["엔에이티오","나토"],["유앤아이씨이에프","유니세프"],["유앤이에스씨오","유네스코"],["오피이씨","오펙"],["에프아이에프에이","피파"],["엔에이에스에이","나사"],["에이에스이에이엔","아세안"],["에이피이씨","아펙"],["케이오에스피아이","코스피"],["케이오에스디에이큐","코스닥"],["케이아이에이","기아"]];
   ACRO_ALIAS.forEach(([a,b])=>applyRep(a,b));
+  /* 단위를 글자별로 읽은 한글(엠더블유·에이치지·씨엠)도 단위명(메가와트·헤르츠·센티미터)으로 통일 */
+  const UNIT_ALIAS=UNITS.filter(([u])=>/^[A-Za-z]+$/.test(u)&&u.length>=2)
+    .map(([u,ko])=>[u.toUpperCase().split("").map(c=>LM[c]||"").join(""),ko])
+    .sort((a,b)=>b[0].length-a[0].length);
+  UNIT_ALIAS.forEach(([a,b])=>applyRep(a,b));
+  [["헤르쯔","헤르츠"],["메터","미터"],["킬로와트","킬로와트"]].forEach(([a,b])=>applyRep(a,b));
   return {t:chars.join(""), sp, oi, oe, src:s};
 }
 function norm4score(s){ return normMap(s).t; }
@@ -4232,6 +4262,7 @@ document.addEventListener("keydown", ev=>{
 .quiz-result .big{font-family:var(--num);font-size:38px;font-weight:700;color:var(--title)}
 @media(max-width:640px){.quiz-stage{padding:24px 18px 20px}.quiz-prompt{min-height:84px}.quiz-top{flex-wrap:wrap}}
 </style>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
