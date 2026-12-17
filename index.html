@@ -1794,7 +1794,7 @@ function hearKeyOf(ed){
 function hearEntryOf(ed){
   if(!ed || !ed.date) return null;
   const k = hearKeyOf(ed);
-  const t = ttsBank && ttsBank[k];
+  const n0 = (ed.no!=null ? ed.no : ed.dno);   const kS = ed.date+"_s"+String(n0==null?"":n0).padStart(2,"0");   const kC = ed.date+"_c"+String(n0==null?"":n0).padStart(2,"0");   const t = ttsBank && (ttsBank[k] || ttsBank[kS] || ttsBank[kC]);
   if(t){
     if(typeof t==="string") return {src:t, base:HEAR_BASE_DEFAULT, applyRate:true};
     if(t.src) return {src:t.src, base:+t.base || HEAR_BASE_DEFAULT, applyRate:true};
@@ -4232,6 +4232,7 @@ document.addEventListener("keydown", ev=>{
 .quiz-result .big{font-family:var(--num);font-size:38px;font-weight:700;color:var(--title)}
 @media(max-width:640px){.quiz-stage{padding:24px 18px 20px}.quiz-prompt{min-height:84px}.quiz-top{flex-wrap:wrap}}
 </style>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
