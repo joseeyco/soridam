@@ -6,14 +6,14 @@
   Chirp 3 HD 로 '레벨 중간값 속도' 원본을 미리 만들어 두고, 사이트에서는
   <audio>.playbackRate (피치 보존 시간신장) 로 선택한 자수/분에 맞춰 미세 조정한다.
 
-■ 레벨별 기준 속도 (사이트의 배속 역산과 같은 표를 쓴다)
-  지문 레벨(공백 제외 글자수)   기준 자수/분   TTS speakingRate
-  초급  (≤ 950자)                  150            0.50
-  중급  (951 ~ 1,050자)            245            0.82
-  고급  (1,051자 ~)                345            1.15
-  사설은 지문 길이와 무관하게 300자/분(1.00) — 기존 동작 그대로
-  ※ 사이트 재생 배속 = 선택 자수/분 ÷ 기준 자수/분
-     예) 초급 지문(기준 150)에서 110자/분 선택 → 110/150 = 0.73배
+■ 기준 속도 = '기본 청취 속도'로 원본을 미리 합성한다 (늘어짐 방지)
+  기본 청취 속도 150자/분 → TTS speakingRate 0.50 (= 150/300) 으로 '느리게 말한 원본'을 만든다.
+  사이트 재생 배속 = 선택 자수/분 ÷ manifest.base 이므로
+    150자/분 → 150/150 = 1.00배  ← 시간신장 없음(늘어짐·기계음 없음)
+    110자/분 → 0.73배, 200자/분 → 1.33배 (피치 보존 미세 조정)
+  ※ 예전처럼 300자/분(1.00) 원본을 만들어 150자/분으로 0.50배 재생하면
+    시간신장이 2배가 되어 음이 늘어지고 자음이 뭉개진다 — 그래서 바꿨다.
+  기준값은 --base-cpm 으로 조정할 수 있다(기본 150).
 
 ■ 비용
   Chirp 3 HD 무료 한도: 월 100만 자 (2026-12 가격표 기준)
@@ -40,10 +40,12 @@ API = "https://texttospeech.googleapis.com/v1"
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 # 아나운서(뉴스 낭독) 톤 후보 — 앞에서부터 우선. 실제 존재하는 보이스만 API 목록에서 채택한다.
+# 여성 아나운서 톤 후보 — 앞에서부터 우선. (Chirp 3 보이스 성별표: Kore/Achernar/Aoede/
+#  Leda/Zephyr/Pulcherrima 등이 Female) 실제 존재하는 보이스만 API 목록에서 채택한다.
 VOICE_CANDIDATES = [v.strip() for v in os.environ.get(
     "TTS_VOICE_CANDIDATES",
-    "ko-KR-Chirp3-HD-Charon,ko-KR-Chirp3-HD-Orus,ko-KR-Chirp3-HD-Algenib,"
-    "ko-KR-Neural2-C,ko-KR-Wavenet-D,ko-KR-Chirp3-HD-Aoede",
+    "ko-KR-Chirp3-HD-Kore,ko-KR-Chirp3-HD-Achernar,ko-KR-Chirp3-HD-Aoede,"
+    "ko-KR-Chirp3-HD-Leda,ko-KR-Chirp3-HD-Zephyr",
 ).split(",") if v.strip()]
 VOICE_ENV = os.environ.get("TTS_VOICE", "").strip()
 BITRATE = os.environ.get("AUDIO_BITRATE", "16k")
@@ -54,6 +56,25 @@ RATE_FLOOR, RATE_CEIL = 0.5, 2.0   # Chirp 3 HD 허용 범위 안에서만 요�
 # 지문 레벨 → 기준 자수/분 (사이트 JS 의 HEAR_BASECPM_BY_LV 와 반드시 동일하게 유지)
 BASE_BY_LV = {1: 150, 2: 245, 3: 345}
 EDITORIAL_BASE = 300
+# 연설체 낭독은 '기본 청취 속도'로 원본을 만든다 → 150자/분에서 배속 1.00 (늘어짐 없음)
+SPEECH_BASE_CPM = 150
+
+# ═══════════════════ Azure Speech (연설·논설 전용) ═══════════════════
+# 사설은 Google Chirp 3 HD(월 100만 자 무료) 그대로, 연설·논설은 Azure Neural(월 50만 자 무료).
+# 서로 다른 두 무료 한도를 합쳐 쓰는 것이 목적이다.
+AZ_KEY = os.environ.get("AZURE_SPEECH_KEY", "").strip()
+AZ_REGION = os.environ.get("AZURE_SPEECH_REGION", "koreacentral").strip()
+AZ_VOICE_ENV = os.environ.get("AZURE_VOICE", "").strip()
+AZ_RATE_PCT = os.environ.get("AZURE_RATE_PCT", "-50").strip()
+AZ_FMT = "riff-24khz-16bit-mono-pcm"
+AZ_VOICE_CANDIDATES = [v.strip() for v in os.environ.get(
+    "AZURE_VOICE_CANDIDATES",
+    "ko-KR-SunHiNeural,ko-KR-JiMinNeural,ko-KR-SeoHyeonNeural,"
+    "ko-KR-YuJinNeural,ko-KR-SoonBokNeural",
+).split(",") if v.strip()]
+PROVIDER_BY_GROUP = {"editorial": "google", "column": "azure", "speech": "azure"}
+AZ_API = "https://{r}.tts.speech.microsoft.com/cognitiveservices/v1"
+
 
 
 # ────────────────────────── Google 인증·호출 ──────────────────────────
@@ -141,6 +162,48 @@ def synth_wav(token, voice, text, rate=1.0):
     return base64.b64decode(d["audioContent"])
 
 
+# ────────────────────────── Azure Speech 합성 ──────────────────────────
+def _xml_escape(t):
+    return (str(t).replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def azure_synth_wav(text, voice, rate_pct=AZ_RATE_PCT):
+    """텍스트 1청크 → WAV(PCM) 바이트. SSML prosody rate 로 속도를 조절한다."""
+    if not AZ_KEY:
+        raise RuntimeError("AZURE_SPEECH_KEY 가 없습니다")
+    ssml = (f"<speak version='1.0' xml:lang='ko-KR'>"
+            f"<voice xml:lang='ko-KR' name='{_xml_escape(voice)}'>"
+            f"<prosody rate='{_xml_escape(rate_pct)}%'>{_xml_escape(text)}</prosody>"
+            f"</voice></speak>")
+    req = urllib.request.Request(
+        AZ_API.format(r=AZ_REGION), data=ssml.encode("utf-8"), method="POST",
+        headers={"Ocp-Apim-Subscription-Key": AZ_KEY,
+                 "Content-Type": "application/ssml+xml",
+                 "X-Microsoft-OutputFormat": AZ_FMT,
+                 "User-Agent": "soridam-tts"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        detail = e.read()[:300].decode("utf-8", "ignore")
+        raise urllib.error.HTTPError(e.url, e.code, f"{e.reason} | {detail}", e.headers, None)
+
+
+def cpm_of(path, chars):
+    """생성된 오디오의 실제 자수/분을 ffprobe 로 측정 — manifest.base 를 가정이 아닌 실측값으로."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                            "-of", "default=nw=1:nk=1", path],
+                           capture_output=True, text=True)
+        dur = float((r.stdout or "0").strip() or 0)
+        if dur > 0.5:
+            return max(1, int(round(chars / (dur / 60.0))))
+    except Exception:
+        pass
+    return None
+
+
 # ────────────────────────── 텍스트 청킹 ──────────────────────────
 def split_text(text, limit=MAX_BYTES):
     """문장 경계에서 4,500바이트 이하로 자른다 (한글 1자=3바이트)"""
@@ -216,15 +279,18 @@ def level_of(n):
     return 1 if n < 950 else (2 if n <= 1050 else 3)
 
 
-def targets():
+def targets(only=("speech",), speech_base=SPEECH_BASE_CPM):
     """(key, date, body, json_path, index, base) 목록
     사설 키: {date}_{no}  · 논설체/연설체 키: {date}_c{no} / {date}_s{no} (충돌 방지)
-    base = 그 지문을 합성할 때의 기준 자수/분 (사이트 배속 역산의 분모)"""
+    base = 그 지문을 합성할 때의 기준 자수/분 (사이트 배속 역산의 분모)
+    only = 합성할 그룹. 기본값은 연설체(data/speech) 하나뿐이다."""
     out = []
-    groups = [("data/*.json", "", EDITORIAL_BASE),
-              ("data/column/*.json", "c", None),
-              ("data/speech/*.json", "s", None)]
-    for pattern, prefix, fixed_base in groups:
+    groups = [("editorial", "data/*.json", "", EDITORIAL_BASE),
+              ("column", "data/column/*.json", "c", None),
+              ("speech", "data/speech/*.json", "s", speech_base)]
+    for name, pattern, prefix, fixed_base in groups:
+        if name not in only:
+            continue
         for path in sorted(glob.glob(pattern)):
             if path.endswith("extra_sources.json"):
                 continue
@@ -245,7 +311,7 @@ def targets():
                 key = f"{date}_{prefix}{str(no).zfill(2)}" if prefix else f"{date}_{str(no).zfill(2)}"
                 base = fixed_base or BASE_BY_LV[level_of(n)]
                 out.append({"key": key, "date": date, "body": body, "path": path,
-                            "idx": idx, "chars": n, "base": base})
+                            "idx": idx, "chars": n, "base": base, "group": name})
     return out
 
 
@@ -273,7 +339,18 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="네트워크 없이 대상·예상 용량만 출력")
     ap.add_argument("--list-voices", action="store_true", help="ko-KR 보이스 목록만 출력")
     ap.add_argument("--force", action="store_true", help="이미 있는 파일도 다시 만든다")
+    ap.add_argument("--groups", default="speech",
+                    help="합성할 그룹: speech(연설체, 기본) · column(논설체) · editorial(사설) · all · 콤마로 조합")
+    ap.add_argument("--base-cpm", type=int, default=SPEECH_BASE_CPM,
+                    help=f"합성 기준 자수/분 (기본 {SPEECH_BASE_CPM} → 150자/분 청취 시 1.00배)")
+    ap.add_argument("--provider", default="auto",
+                    help="auto(그룹별 기본: 사설=google, 연설·논설=azure) · google · azure")
+    ap.add_argument("--azure-rate-pct", default=AZ_RATE_PCT,
+                    help=f"Azure 원음 대비 속도 %% (기본 {AZ_RATE_PCT}, 음수=느리게)")
     a = ap.parse_args()
+    only = tuple(g.strip() for g in a.groups.split(",") if g.strip())
+    if "all" in only:
+        only = ("editorial", "column", "speech")
 
     os.makedirs(BASE, exist_ok=True)
     man = {}
@@ -301,15 +378,16 @@ def main():
             print(v.get("name"), "|", v.get("ssmlGender"))
         return
 
-    items = targets()
+    items = targets(only, a.base_cpm)
     todo = [it for it in items if a.force or not os.path.exists(f"{BASE}/{it['key']}.opus")]
     nbytes = sum(len(it["body"].encode("utf-8")) for it in todo)
     print(f"대상 {len(items)}편 / 이미 있음 {len(items)-len(todo)}편 / 새로 만들 {len(todo)}편 ({nbytes:,}바이트, 약 {nbytes/3:,.0f}자)")
-    print(f"보관 {a.keep_days}일 · 비트레이트 {BITRATE} · 레벨 기준속도 {BASE_BY_LV} (사설 {EDITORIAL_BASE})")
+    print(f"그룹 {','.join(only)} · 보관 {a.keep_days}일 · 비트랩스 {BITRATE} · 연설체 기준 {a.base_cpm}자/분 (speakingRate {a.base_cpm/EDITORIAL_BASE:.2f})")
 
     if a.dry_run:
         for it in todo[:20]:
-            print(f"  + {it['key']}  {it['chars']}자  기준 {it['base']}자/분 (x{it['base']/300:.2f})  {it['body'][:30]}…")
+            pv = a.provider if a.provider != "auto" else PROVIDER_BY_GROUP.get(it.get("group"), "google")
+            print(f"  + {it['key']}  {it['chars']}자  기준 {it['base']}자/분  [{it.get('group')}→{pv}]  {it['body'][:26]}…")
         if len(todo) > 20:
             print(f"  … 외 {len(todo)-20}편")
         est_s = sum(it["chars"] for it in todo) / 5.5
@@ -323,7 +401,20 @@ def main():
     print(f"ffmpeg 인코더 확인: {'libopus 있음' if has_opus else 'libopus 없음 — 인코딩이 전부 실패합니다'}")
     if not has_opus:
         print("::error::이 러너의 ffmpeg 에 libopus 인코더가 없습니다 — 워크플로에서 ffmpeg 설치 단계를 확인하세요")
-    voice = resolve_voice(tk())
+    prov_override = "" if a.provider == "auto" else a.provider
+
+    def prov_of(it):
+        return prov_override or PROVIDER_BY_GROUP.get(it.get("group", "editorial"), "google")
+
+    az_voice = AZ_VOICE_ENV or AZ_VOICE_CANDIDATES[0]
+    need_google = any(prov_of(it) == "google" for it in todo)
+    need_azure = any(prov_of(it) == "azure" for it in todo)
+    if need_azure and not AZ_KEY:
+        print("::error::AZURE_SPEECH_KEY 가 없습니다 — 연설·논설 낭독을 만들 수 없습니다", flush=True)
+        sys.exit(1)
+    if need_azure:
+        print(f"  Azure 음성: {az_voice} · 리전 {AZ_REGION} · 속도 {a.azure_rate_pct}%")
+    voice = resolve_voice(tk()) if need_google else ""
 
     done = 0
     used = 0
@@ -336,13 +427,19 @@ def main():
             break
         out = f"{BASE}/{it['key']}.opus"
         rate = max(RATE_FLOOR, min(RATE_CEIL, it["base"] / EDITORIAL_BASE))
+        prov = prov_of(it)
         try:
-            wavs = [synth_wav(tk(), voice, c, rate) for c in split_text(it["body"])]
+            if prov == "azure":
+                wavs = [azure_synth_wav(c, az_voice, a.azure_rate_pct) for c in split_text(it["body"])]
+            else:
+                wavs = [synth_wav(tk(), voice, c, rate) for c in split_text(it["body"])]
             if encode_opus(wavs, out, BITRATE):
                 used += it["chars"]
-                man[it["key"]] = {"src": out, "base": it["base"]}
+                measured = cpm_of(out, it["chars"])
+                base_out = measured or it["base"]
+                man[it["key"]] = {"src": out, "base": base_out, "prov": prov}
                 done += 1
-                print(f"  OK {it['key']}  {it['chars']}자  x{rate:.2f}  {os.path.getsize(out)//1024}KB")
+                print(f"  OK {it['key']}  {it['chars']}자  [{prov}]  실측 {base_out}자/분  {os.path.getsize(out)//1024}KB")
             else:
                 fail_encode += 1
                 print(f"  실패 {it['key']} — 인코딩")
