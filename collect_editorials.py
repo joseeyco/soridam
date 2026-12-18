@@ -1115,58 +1115,85 @@ def main():
     hist = load_history()
     print(f"과거 수집분: URL {len(hist['urls'])}건 / 제목 {len(hist['titles'])}건")
 
+    # ── 같은 날 재실행(보충) 지원 — 오늘 이미 모은 사설은 유지하고 '부족분'만 더 모은다 ──
+    out_path = os.path.join(DATA_DIR, f"{TODAY.strftime('%Y-%m-%d')}.json")
+    existing = []
+    if os.path.exists(out_path):
+        try:
+            existing = list(json.load(open(out_path, encoding="utf-8")).get("picked") or [])
+        except Exception:
+            existing = []
+        for p in existing:                    # 오늘 이미 뽑힌 사설과 겹치지 않도록 이력에 추가
+            if p.get("url"): hist["urls"].add(norm_url(p["url"]))
+            if p.get("title"): hist["titles"].add(title_key(p["title"]))
+            if p.get("body"): hist["bodies"].add(body_key(p["body"]))
+    if len(existing) >= PICK:
+        print(f"오늘 사설 {len(existing)}편 이미 확보 — 보충 불필요")
+        return
+    need = PICK - len(existing)
+    if existing:
+        print(f"오늘 사설 {len(existing)}편 확보 → 부족분 {need}편 보충")
+    existing_profiles = []
+    for p in existing:
+        try: existing_profiles.append(topic_profile(clean_title(p.get("title") or ""), p.get("body") or ""))
+        except Exception: pass
+
+    chosen = []
+
+    def dup_topic(c):
+        return any(same_topic(c["profile"], pr) for pr in existing_profiles + [x["profile"] for x in chosen])
+
     order = list(OUTLETS.items())
     random.Random(TODAY.strftime("%Y%m%d")).shuffle(order)      # 신문사 순서 편향 제거
 
-    short_need = SHORT_TARGET                # v9: 600~699자 4편(40%) 우선 확보
-    chosen, deferred, topic_skipped = [], [], 0
+    short_need = min(SHORT_TARGET, need)    # v9: 600~699자 쿼터 — 이번에 채울 편수만큼
+    deferred, topic_skipped = [], 0
     for name, domain in order:
-        if len(chosen) >= PICK:
+        if len(chosen) >= need:
             break
         fallback = None
         for c in collect_outlet(name, domain, hist):
-            if any(same_topic(c["profile"], x["profile"]) for x in chosen):
+            if dup_topic(c):
                 topic_skipped += 1
                 continue
             if c.get("political"):              # v8: 정치 사설은 일단 이연 — 비정치 후보가 모자랄 때만 사용
                 deferred.append(c)
                 continue
             if short_need > 0 and is_short(c):  # v9: 짧은 사설 쿼터가 남아 있으면 우선 채움
-                chosen.append(c)                # 신문사당 1편
+                chosen.append(c)
                 short_need -= 1
                 fallback = None
                 break
             if fallback is None:
-                fallback = c                    # 첫 통과 후보 — 쿼터가 남아 있으면 짧은 사설을 먼저 찾아봄
-        if fallback is not None and len(chosen) < PICK:
-            chosen.append(fallback)             # 신문사당 1편
+                fallback = c
+        if fallback is not None and len(chosen) < need:
+            chosen.append(fallback)
         time.sleep(1.0)
 
-    # v8 정치 사설 보충 — 비정치 후보로 10편을 채우지 못했을 때만 (가장 후순위)
+    # v8 정치 사설 보충 — 비정치 후보로 부족분을 채우지 못했을 때만 (가장 후순위)
     pol_used = 0
     for c in deferred:
-        if len(chosen) >= PICK:
+        if len(chosen) >= need:
             break
         if any(x["outlet"] == c["outlet"] for x in chosen):
             continue
-        if any(same_topic(c["profile"], x["profile"]) for x in chosen):
+        if dup_topic(c):
             continue
         chosen.append(c)
         pol_used += 1
 
     # 미달 시 완화 조건으로 보충 (동일주제 금지 · 과거 중복 금지 · 1,100자 미만 유지)
     def relaxed_fill(ignore_topic=False):
-        """v6: 신문사 1편 룰 유지(이미 뽑힌 신문사는 건너뜀) · 분량 하한 600자 유지 ·
-        v9: 남은 '짧은 사설' 쿼터는 밴드 내 후보가 나올 때 계속 집계."""
+        """v6: 신문사 1편 룰 유지(이미 뽑힌 신문사는 건너뜀) · 분량 하한 600자 유지 ·"""
         nonlocal short_need
         added = 0
         for name, domain in order:
-            if len(chosen) >= PICK:
+            if len(chosen) >= need:
                 break
             if any(x["outlet"] == name for x in chosen):      # ★ 중복 신문사 차단 (v5 버그)
                 continue
             for c in collect_outlet(name, domain, hist, min_chars=MIN_CHARS, allow_excerpt=False):
-                if not ignore_topic and any(same_topic(c["profile"], x["profile"]) for x in chosen):
+                if not ignore_topic and dup_topic(c):
                     continue
                 c["relaxed"] = True
                 chosen.append(c)
@@ -1177,19 +1204,18 @@ def main():
             time.sleep(1.0)
         return added
 
-    if len(chosen) < PICK:
+    if len(chosen) < need:
         relaxed_fill()                        # 1차: 미사용 신문사로 보충
-    if len(chosen) < PICK:
+    if len(chosen) < need:
         relaxed_fill(ignore_topic=True)       # 2차: 동일 주제 허용 (신문사·분량 기준 유지)
 
-    chosen.sort(key=lambda x: x["chars"])                       # 길이 오름차순 1~10번
+    chosen.sort(key=lambda x: x["chars"])                       # 길이 오름차순
     os.makedirs(DATA_DIR, exist_ok=True)
-    out_path = os.path.join(DATA_DIR, f"{TODAY.strftime('%Y-%m-%d')}.json")
     picked = []
-    for i, p in enumerate(chosen, 1):
+    for p in chosen:
         n = p["chars"]
         picked.append({
-            "no": i,
+            "no": 0,
             "date": TODAY.strftime("%Y-%m-%d"),
             "title": p["title_full"],
             "src": p["outlet"],
@@ -1202,6 +1228,11 @@ def main():
             "url": p["url"],
             "body": p["text"],
         })
+    # 오늘 기존 편 + 이번 보충 편을 합쳐 길이 오름차순 1~10번으로 정리
+    all_picked = list(existing) + picked
+    all_picked.sort(key=lambda x: x.get("chars") or 0)
+    for i, p in enumerate(all_picked, 1):
+        p["no"] = i
     out = {
         "date": TODAY.strftime("%Y-%m-%d"),
         "criteria": "600~1,099자(공백 제외) · 600~699자를 10편 중 약 4편(40%) 우선 확보 · 초과분은 문장 단위 자동발췌 · "
@@ -1209,26 +1240,25 @@ def main():
                     "정치 주제 사설은 가장 후순위(비정치 후보로 미달 시에만 보충) · "
                     "미달분은 완화 조건(동일주제X·과거중복X·1,100자 미만)으로 보충 · 길이 오름차순 1~10번",
         "collected_at": TODAY.isoformat(timespec="seconds"),
-        "count": len(picked),
-        "incomplete": len(picked) < PICK,
-        "picked": picked,
+        "count": len(all_picked),
+        "incomplete": len(all_picked) < PICK,
+        "picked": all_picked,
         "summary": [{"no": p["no"], "outlet": p["src"], "title": p["title"], "chars": p["chars"],
-                     "excerpted": p["excerpted"], "url": p["url"]} for p in picked],
+                     "excerpted": p["excerpted"], "url": p["url"]} for p in all_picked],
     }
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
 
-    for p in picked:
-        tag = f' (발췌, 원문 {p["orig_chars"]}자)' if p["excerpted"] else ""
+    for p in all_picked:
+        tag = f' (발췌, 원문 {p["orig_chars"]}자)' if p.get("excerpted") else ""
         if p.get("relaxed"):
             tag += " (완화)"
         print(f'{p["no"]:>2}. [{p["src"]}] {p["chars"]}자{tag} | {p["title"][:60]}')
-    print(f"\n최종 {len(picked)}편 / 주제 중복으로 건너뜀 {topic_skipped}건 / 정치 사설 이연 후 사용 {pol_used}건")
-    if len(picked) < PICK:
-        print(f"⚠ 조건을 만족하는 사설이 {PICK}편에 못 미칩니다 ({len(picked)}편). 로그의 bing err를 확인하세요.",
+    print(f"\n최종 {len(all_picked)}편(기존 {len(existing)} + 보충 {len(picked)}) / 주제 중복으로 건너뜀 {topic_skipped}건 / 정치 사설 이연 후 사용 {pol_used}건")
+    if len(all_picked) < PICK:
+        print(f"⚠ 조건을 만족하는 사설이 {PICK}편에 못 미칩니다 ({len(all_picked)}편). 로그의 bing err를 확인하세요.",
               file=sys.stderr)
-        sys.exit(1)          # v6: 미달을 조용히 커밋하지 않는다 (GitHub Actions 실패로 표시)
-
+        sys.exit(1)          # 미달을 조용히 커밋하지 않는다 (GitHub Actions 실패로 표시)
 
 if __name__ == "__main__":
     main()

@@ -39,9 +39,9 @@ def bing_pool(queries, tfilter, max_age_h=24*7):
             t=re.search(r"<title>(.*?)</title>", it, re.S); l=re.search(r"<link>(.*?)</link>", it, re.S); pp=re.search(r"<pubDate>(.*?)</pubDate>", it, re.S)
             if not (t and l): continue
             title=H.unescape(t.group(1)).strip()
-            if not tfilter(title): continue
             link=H.unescape(l.group(1)).strip()
             m=re.search(r"[?&]url=([^&]+)", link); real=urllib.parse.unquote(m.group(1)) if m else link
+            if not tfilter(title, real): continue
             if real in seen: continue
             pub=None
             if pp:
@@ -56,8 +56,15 @@ def bing_pool(queries, tfilter, max_age_h=24*7):
         time.sleep(0.5)
     return out
 
-def is_column(t): return bool(re.search(r"\[(기고|칼럼|논설|시론)\]|[【(](기고|칼럼|논설)", t)) or bool(re.search(r"(기고|칼럼|논설)\s*[·:]", t))
-def is_speech(t): return bool(re.search(r"(연설|축사|석학|기자회견)[^가-힣]{0,6}전문|전문[^가-힣]{0,6}(연설|축사)", t))
+def is_column(t, url=""): return bool(re.search(r"\[(기고|칼럼|논설|시론)\]|[【(](기고|칼럼|논설)", t)) or bool(re.search(r"(기고|칼럼|논설)\s*[·:]", t))
+def is_speech(t, url=""): return bool(re.search(r"(연설|축사|석학|기자회견)[^가-힣]{0,6}전문|전문[^가-힣]{0,6}(연설|축사)", t))
+# 논설 2차(완화) 필터 — 괄호 없는 제목(기고·칼럼·논설·시론·오피니언) 또는 신문사 오피니언 섹션 URL 이면 논설로 본다.
+# 신문사 사이트에서 직접 가져오는 논설은 제목 형식이 매체마다 달라( "[칼럼]" 이 없는 곳도 있음) 빠지기 쉬워서 2차 경로를 둔다.
+COLUMN_URL_RE = re.compile(r"(/opinion|/column|/칼럼|/논설|/시론|/오피니언|/news/opinion|opinion\.)", re.I)
+def is_column_relaxed(t, url=""):
+    if is_column(t, url): return True
+    if re.search(r"(기고|칼럼|논설|시론|오피니언)", t): return True
+    return bool(COLUMN_URL_RE.search(url or ""))
 
 # v5 축사 전문 발췌 — "무역의날 축사 전문" 유입 사고(2026-12-07) 대응
 # 제목에 '축사 전문'이 붙은 글은 기자 보도(해라체·보도 동사) + 전문 부록(합쇼체) 구조일 수 있다.
@@ -502,7 +509,16 @@ def main():
     # 논설체 일 5편 — v6 우선순위 개편(f673a5b)에서 pick_many('column', ...) 호출이 유실되어
     # 2026-12-08부터 논설체가 수집되지 않았던 것 복원 (구버전 로직 그대로).
     need_c = remaining('column')
-    n_c = pick_many('column', ['"[기고]" site:{d}','"[칼럼]" site:{d}','"[논설]" site:{d}'], is_column, count=need_c) if need_c else count_today('column')
+    n_c = count_today('column')
+    if need_c:
+        # 1차 — 제목에 [기고]·[칼럼]·[논설]·[시론] 이 붙은 신문사 논설
+        n_c += pick_many('column', ['"[기고]" site:{d}','"[칼럼]" site:{d}','"[논설]" site:{d}','"[시론]" site:{d}'],
+                         is_column, count=need_c)
+        need_c = remaining('column')
+    if need_c:
+        # 2차 — 괄호 없는 제목·신문사 오피니언 섹션 URL 까지 허용, 분량 하한 600자
+        n_c += pick_many('column', ['기고 site:{d}','칼럼 site:{d}','논설 site:{d}','시론 site:{d}','오피니언 site:{d}'],
+                         is_column_relaxed, count=need_c, min_chars=600)
 
     print(f"총 수집: 연설문 {n_pres+n_s+n_pa4+n_pa5+n_extra}편(자료실 {n_pres} · 당일기사 {n_s} · 기록관(4인) {n_pa4} · 기록관(기타) {n_pa5} · 비상 {n_extra}) · "
           f"논설체 {n_c}편  {n_priority}편", flush=True)
