@@ -1,17 +1,5 @@
-대상 358편 / 이미 있음 0편 / 새로 만들 358편 (1,224,334바이트, 약 408,111자)
-보관 90일 · 비트레이트 16k · 레벨 기준속도 {1: 150, 2: 245, 3: 345} (사설 300)
+대상 95편 / 이미 있음 0편 / 새로 만들 95편 (435,694바이트, 약 145,231자)
+그룹 speech · 보관 90일 · 비트랩스 16k · 연설체 기준 150자/분 (speakingRate 0.50)
 인증 방식: API 키
-Traceback (most recent call last):
-  File "/home/runner/work/soridam/soridam/make_chirp_audio.py", line 373, in <module>
-    main()
-  File "/home/runner/work/soridam/soridam/make_chirp_audio.py", line 320, in main
-    ff = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-encoders"],
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/subprocess.py", line 548, in run
-    with Popen(*popenargs, **kwargs) as process:
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/subprocess.py", line 1026, in __init__
-    self._execute_child(args, executable, preexec_fn, close_fds,
-  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/subprocess.py", line 1955, in _execute_child
-    raise child_exception_type(errno_num, err_msg, err_filename)
-FileNotFoundError: [Errno 2] No such file or directory: 'ffmpeg'
+ffmpeg 인코더 확인: libopus 있음
+::error::AZURE_SPEECH_KEY 가 없습니다 — 연설·논설 낭독을 만들 수 없습니다
