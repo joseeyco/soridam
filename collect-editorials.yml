@@ -25,7 +25,14 @@ jobs:
       GCP_TTS_SA_EMAIL: ${{ secrets.GCP_TTS_SA_EMAIL }}
       GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}    # API 키 방식 (간단)
       GOOGLE_TTS_SA: ${{ secrets.GOOGLE_TTS_SA }}              # 서비스 계정 JSON (정책 허용 시)
-      TTS_VOICE: 'auto'          # auto = 실제 존재하는 ko-KR Chirp3 보이스를 API에서 자동 선택
+      TTS_VOICE: 'ko-KR-Chirp3-HD-Kore'   # 여성 아나운서 톤(Chirp 3 HD Female) 고정
+      TTS_BASE_CPM: '150'        # 연설체 원본 합성 기준 속도 → 150자/분에서 배속 1.00(늘어짐 없음)
+      EDITORIAL_BASE_CPM: '300'  # 사설은 기존 그대로(300자/분 원본) 유지
+      # ── Azure Speech (연설·논설 전용 · 월 50만 자 무료) ──
+      AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+      AZURE_SPEECH_REGION: 'koreacentral'
+      AZURE_VOICE: 'ko-KR-SunHiNeural'
+      AZURE_RATE_PCT: '-50'
       AUDIO_BITRATE: '16k'
       TTS_RATE: '1.0'
     steps:
@@ -121,7 +128,7 @@ jobs:
             && echo "libopus 인코더 확인" \
             || echo "::warning::libopus 인코더가 보이지 않습니다 — 오디오 인코딩이 실패할 수 있습니다"
 
-      - name: 고품질 낭독 오디오 생성 (Google Chirp 3 HD · 월 100만 자 무료)
+      - name: 고품질 낭독 오디오 생성 (Google Chirp 3 HD 여성 아나운서 · 연설체 전용 · 월 100만 자 무료)
         if: always()
         run: |
           set -o pipefail
@@ -139,13 +146,24 @@ jobs:
           fi
           # 실패를 절대 조용히 넘기지 않는다 — 전체 로그를 남기고 run을 실패로 표시한다.
           ffmpeg -version 2>/dev/null | head -1 || echo "ffmpeg 없음!"
-          if python make_chirp_audio.py --keep-days 90 --max-chars 40000 2>&1 | tee /tmp/chirp.log; then
-            echo "낭독 오디오 생성 성공"
-          else
-            echo "::error::낭독 오디오 생성 실패 — Google TTS API 응답 원문:"
+          set +e
+          python make_chirp_audio.py --keep-days 90 --max-chars 40000 --groups speech,column \
+            --provider azure --base-cpm "${TTS_BASE_CPM:-150}" 2>&1 | tee /tmp/chirp_az.log
+          az_rc=${PIPESTATUS[0]}
+          python make_chirp_audio.py --keep-days 90 --max-chars 40000 --groups editorial \
+            --provider google --base-cpm "${EDITORIAL_BASE_CPM:-300}" 2>&1 | tee /tmp/chirp_go.log
+          go_rc=${PIPESTATUS[0]}
+          set -e
+          cat /tmp/chirp_az.log /tmp/chirp_go.log > /tmp/chirp.log
+          echo "낭독 생성 결과 — 연설·논설(Azure) rc=$az_rc · 사설(Google) rc=$go_rc"
+          if [ "$az_rc" != "0" ] || [ "$go_rc" != "0" ]; then
+            echo "::warning::한쪽 낭독 생성 실패 — /tmp/chirp.log 와 qa/tts_error.log 확인"
             mkdir -p qa
-            cp /tmp/chirp.log qa/tts_error.log   # 저장소 커밋 단계에서 함께 올라가 진단용으로 남는다
+            cp /tmp/chirp.log qa/tts_error.log
             tail -40 /tmp/chirp.log
+          fi
+          if [ "$az_rc" != "0" ] && [ "$go_rc" != "0" ]; then
+            echo "::error::양쪽 낭독 생성이 모두 실패했습니다"
             exit 1
           fi
 
