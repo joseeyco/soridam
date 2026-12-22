@@ -765,5 +765,235 @@
   "src": "audio/tts/2026-12-15_190.opus",
   "base": 354,
   "prov": "google"
+ },
+ "2026-12-17_191": {
+  "src": "audio/tts/2026-12-17_191.opus",
+  "base": 344,
+  "prov": "google"
+ },
+ "2026-12-17_192": {
+  "src": "audio/tts/2026-12-17_192.opus",
+  "base": 345,
+  "prov": "google"
+ },
+ "2026-12-17_193": {
+  "src": "audio/tts/2026-12-17_193.opus",
+  "base": 334,
+  "prov": "google"
+ },
+ "2026-12-17_194": {
+  "src": "audio/tts/2026-12-17_194.opus",
+  "base": 323,
+  "prov": "google"
+ },
+ "2026-12-17_195": {
+  "src": "audio/tts/2026-12-17_195.opus",
+  "base": 344,
+  "prov": "google"
+ },
+ "2026-12-17_196": {
+  "src": "audio/tts/2026-12-17_196.opus",
+  "base": 336,
+  "prov": "google"
+ },
+ "2026-12-17_197": {
+  "src": "audio/tts/2026-12-17_197.opus",
+  "base": 344,
+  "prov": "google"
+ },
+ "2026-12-17_198": {
+  "src": "audio/tts/2026-12-17_198.opus",
+  "base": 335,
+  "prov": "google"
+ },
+ "2026-12-17_199": {
+  "src": "audio/tts/2026-12-17_199.opus",
+  "base": 320,
+  "prov": "google"
+ },
+ "2026-12-17_200": {
+  "src": "audio/tts/2026-12-17_200.opus",
+  "base": 332,
+  "prov": "google"
+ },
+ "2026-12-19_201": {
+  "src": "audio/tts/2026-12-19_201.opus",
+  "base": 332,
+  "prov": "google"
+ },
+ "2026-12-19_202": {
+  "src": "audio/tts/2026-12-19_202.opus",
+  "base": 342,
+  "prov": "google"
+ },
+ "2026-12-19_203": {
+  "src": "audio/tts/2026-12-19_203.opus",
+  "base": 337,
+  "prov": "google"
+ },
+ "2026-12-19_204": {
+  "src": "audio/tts/2026-12-19_204.opus",
+  "base": 314,
+  "prov": "google"
+ },
+ "2026-12-19_205": {
+  "src": "audio/tts/2026-12-19_205.opus",
+  "base": 339,
+  "prov": "google"
+ },
+ "2026-12-19_206": {
+  "src": "audio/tts/2026-12-19_206.opus",
+  "base": 372,
+  "prov": "google"
+ },
+ "2026-12-19_207": {
+  "src": "audio/tts/2026-12-19_207.opus",
+  "base": 344,
+  "prov": "google"
+ },
+ "2026-12-19_208": {
+  "src": "audio/tts/2026-12-19_208.opus",
+  "base": 330,
+  "prov": "google"
+ },
+ "2026-12-19_209": {
+  "src": "audio/tts/2026-12-19_209.opus",
+  "base": 341,
+  "prov": "google"
+ },
+ "2026-12-19_210": {
+  "src": "audio/tts/2026-12-19_210.opus",
+  "base": 337,
+  "prov": "google"
+ },
+ "2026-12-20_211": {
+  "src": "audio/tts/2026-12-20_211.opus",
+  "base": 350,
+  "prov": "google"
+ },
+ "2026-12-20_212": {
+  "src": "audio/tts/2026-12-20_212.opus",
+  "base": 349,
+  "prov": "google"
+ },
+ "2026-12-20_213": {
+  "src": "audio/tts/2026-12-20_213.opus",
+  "base": 345,
+  "prov": "google"
+ },
+ "2026-12-20_214": {
+  "src": "audio/tts/2026-12-20_214.opus",
+  "base": 354,
+  "prov": "google"
+ },
+ "2026-12-20_215": {
+  "src": "audio/tts/2026-12-20_215.opus",
+  "base": 336,
+  "prov": "google"
+ },
+ "2026-12-20_216": {
+  "src": "audio/tts/2026-12-20_216.opus",
+  "base": 350,
+  "prov": "google"
+ },
+ "2026-12-20_217": {
+  "src": "audio/tts/2026-12-20_217.opus",
+  "base": 339,
+  "prov": "google"
+ },
+ "2026-12-20_218": {
+  "src": "audio/tts/2026-12-20_218.opus",
+  "base": 341,
+  "prov": "google"
+ },
+ "2026-12-20_219": {
+  "src": "audio/tts/2026-12-20_219.opus",
+  "base": 325,
+  "prov": "google"
+ },
+ "2026-12-20_220": {
+  "src": "audio/tts/2026-12-20_220.opus",
+  "base": 350,
+  "prov": "google"
+ },
+ "2026-12-21_221": {
+  "src": "audio/tts/2026-12-21_221.opus",
+  "base": 340,
+  "prov": "google"
+ },
+ "2026-12-21_222": {
+  "src": "audio/tts/2026-12-21_222.opus",
+  "base": 352,
+  "prov": "google"
+ },
+ "2026-12-21_223": {
+  "src": "audio/tts/2026-12-21_223.opus",
+  "base": 335,
+  "prov": "google"
+ },
+ "2026-12-21_224": {
+  "src": "audio/tts/2026-12-21_224.opus",
+  "base": 331,
+  "prov": "google"
+ },
+ "2026-12-21_225": {
+  "src": "audio/tts/2026-12-21_225.opus",
+  "base": 348,
+  "prov": "google"
+ },
+ "2026-12-21_226": {
+  "src": "audio/tts/2026-12-21_226.opus",
+  "base": 336,
+  "prov": "google"
+ },
+ "2026-12-21_227": {
+  "src": "audio/tts/2026-12-21_227.opus",
+  "base": 332,
+  "prov": "google"
+ },
+ "2026-12-21_228": {
+  "src": "audio/tts/2026-12-21_228.opus",
+  "base": 356,
+  "prov": "google"
+ },
+ "2026-12-21_229": {
+  "src": "audio/tts/2026-12-21_229.opus",
+  "base": 347,
+  "prov": "google"
+ },
+ "2026-12-21_230": {
+  "src": "audio/tts/2026-12-21_230.opus",
+  "base": 360,
+  "prov": "google"
+ },
+ "2026-12-22_231": {
+  "src": "audio/tts/2026-12-22_231.opus",
+  "base": 334,
+  "prov": "google"
+ },
+ "2026-12-22_232": {
+  "src": "audio/tts/2026-12-22_232.opus",
+  "base": 337,
+  "prov": "google"
+ },
+ "2026-12-22_233": {
+  "src": "audio/tts/2026-12-22_233.opus",
+  "base": 352,
+  "prov": "google"
+ },
+ "2026-12-22_234": {
+  "src": "audio/tts/2026-12-22_234.opus",
+  "base": 321,
+  "prov": "google"
+ },
+ "2026-12-22_235": {
+  "src": "audio/tts/2026-12-22_235.opus",
+  "base": 332,
+  "prov": "google"
+ },
+ "2026-12-22_236": {
+  "src": "audio/tts/2026-12-22_236.opus",
+  "base": 345,
+  "prov": "google"
  }
 }
