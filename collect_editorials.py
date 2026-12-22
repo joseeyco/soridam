@@ -243,6 +243,62 @@ SPACE_AFTER_OPEN = re.compile(r"([(\[【「『“‘])\s+")
 DUP_PUNCT = re.compile(r"([,.!?])\1+")
 BAD_TAIL = re.compile(r"(무단\s*전재|재배포\s*금지|ⓒ|Copyright|저작권자)", re.I)
 
+# ─────────────────────────────────────────────────────────────
+# v10: 사이트 보일러플레이트(푸터·법적 고지·댓글 UI) 원천 차단
+#   실측 사례(농민신문 2025-12-23 수집분): 본문 끝에
+#     "한국기자협회 회원사한국신문윤리위원회 서약사인터넷신문위원회 자율심의 준수서약사청소년보호정책(책임자: 김진철)
+#      삭제하시면 복구될 수 없습니다. 건전한 인터넷 문화 형성에 협조해 주셔서 감사합니다.
+#      신고 사유를 선택해 주세요. 악의적인 신고 남발 시 댓글 사용이 제한될 수 있습니다."
+#   → 신문사 공통 푸터 + 댓글 신고 모달 문구가 본문 컨테이너 안에 섞여 들어온 것.
+#   문장부호 없이 이어붙어 있어 문장 분리로는 걸러지지 않으므로 '표지(marker) 이후 전부 절단'으로 처리한다.
+#   도메인과 무관하게 동작하도록 텍스트 기준으로 판정한다(속성 클래스명은 사이트마다 달라 신뢰 불가).
+# ─────────────────────────────────────────────────────────────
+# ① 꼬리 절단 표지 — 이 문자열이 보이면 그 지점부터 끝은 본문이 아니다
+BOILER_CUT = re.compile(
+    r"(?:"
+    r"한국기자협회\s*회원사"
+    r"|한국신문윤리위원회\s*서약사?"
+    r"|인터넷신문위원회\s*자율심의"
+    r"|청소년보호정책"
+    r"|삭제하시면\s*복구될\s*수\s*없습니다"
+    r"|건전한\s*인터넷\s*문화"
+    r"|신고\s*사유를\s*선택"
+    r"|악의적인\s*신고"
+    r"|댓글\s*사용이\s*제한"
+    r"|로그인\s*후\s*댓글"
+    r"|이\s*기사를\s*추천"
+    r"|기사제보|독자투고|구독신청|유료\s*구독"
+    r"|무단\s*전재[·\s]*재배포\s*금지"
+    r")"
+)
+
+# ② 낱개 잡음 문장 — 절단으로 못 잡는 위치에 흩어져 있을 때 문장 단위로 버린다
+BOILER_SENT = re.compile(
+    r"(한국기자협회|한국신문윤리위원회|인터넷신문위원회|청소년보호정책|청소년\s*유해물\s*차단|"
+    r"삭제하시면\s*복구|건전한\s*인터넷\s*문화|신고\s*사유|악의적인\s*신고|댓글\s*사용이\s*제한|"
+    r"저작권자|무단\s*전재|재배포\s*금지|Copyright|ⓒ)"
+)
+
+
+def strip_boilerplate(text):
+    """본문 끝에 붙은 사이트 푸터·법적 고지·댓글 UI 문구를 잘라낸다.
+    표지가 본문 '뒤쪽 절반'에서 처음 나오면 그 지점부터 끝을 버린다.
+    (앞쪽에 우연히 나오는 정상 어휘까지 잘라 본문을 날리지 않도록 위치를 제한한다)"""
+    if not text:
+        return text
+    best = None
+    for m in BOILER_CUT.finditer(text):
+        if best is None or m.start() < best:
+            best = m.start()
+    if best is None:
+        return text
+    # 표지가 전체 길이의 50% 이후(=꼬리 영역)일 때만 절단 — 아니면 문장 단위 필터에 맡긴다
+    if best < nospace(text) * 0.5:
+        return text
+    kept = text[:best].rstrip(" \t\n-·,;:|")
+    return kept if nospace(kept) >= 300 else text
+
+
 
 def polish_spacing(t):
     """띄어쓰기 교정: 여는 괄호·따옴표 뒤 공백, 문장부호 앞 공백, 숫자+단위, 조사·어미 붙여쓰기."""
@@ -272,7 +328,7 @@ def polish_text(t):
                 sents.append(x)
     merged = []
     for x in sents:
-        if BAD_TAIL.search(x):
+        if BAD_TAIL.search(x) or BOILER_SENT.search(x):
             continue
         # 앞 문장이 끝나지 않았는데 조사·연결어미로 시작하면 잘린 조각 → 앞 문장에 붙인다
         if merged and (PARTICLE_HEAD.match(x) or re.match(r"^[a-z(]", x)) and not re.search(r"[.!?…]$", merged[-1]):
@@ -387,8 +443,9 @@ def polish_pipeline(raw):
     txt = strip_media_promo(txt)
     txt = trim_head(txt)
     txt = polish_text(txt)
+    txt = strip_boilerplate(txt)      # v10: 사이트 푸터·댓글 UI 문구 절단
     txt = trim_tail(txt)
-    return polish_text(txt)
+    return polish_text(strip_boilerplate(txt))
 
 
 def with_outlet(outlet, title):
@@ -1096,6 +1153,11 @@ def collect_outlet(name, domain, hist, min_chars=MIN_CHARS, allow_excerpt=True):
         else:
             fitted, excerpted = txt, False
         if not fitted or body_key(fitted) in hist["bodies"]:
+            continue
+        # v10 하드 게이트: 정제·발췌를 모두 거친 뒤에도 보일러플레이트 표지가 남아 있으면
+        # 오염된 본문을 사이트에 올리지 않고 이 후보를 버린다(원천 차단 최후 방어선).
+        if BOILER_SENT.search(fitted):
+            print(f"   ! 보일러플레이트 잔존 — 후보 제외 [{name}] {clean_title(c['title'])[:34]}")
             continue
         ctitle = clean_title(c["title"])
         cands.append({
