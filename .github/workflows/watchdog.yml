@@ -1,0 +1,114 @@
+name: 수집 감시 (20분 간격 · KST 02~12시)
+
+# 왜 필요한가 — GitHub 의 schedule(cron) 은 '보장'이 아니다.
+#   2026-12 실행 이력 실측: 18:00 UTC(03:00 KST) 예약이 5~6시간 늦게 뜨거나, 아예 안 뜨거나,
+#   cancelled/failure 로 끝난 날이 반복됐다. 하루 1회 트리거 = 하루 1번의 기회라
+#   한 번 어긋나면 그날 자료가 통째로 사라진다.
+#   이 워크플로는 '감시자'다. 20분마다 오늘 자료가 공개 URL 에 실제로 있는지 확인하고,
+#   없으면 수집 워크플로를 직접 깨운다. 예약이 몇 번을 놓쳐도 다음 점검이 다시 살린다.
+on:
+  schedule:
+    # UTC 17:00~02:59 = KST 02:00~11:59. 20분 간격.
+    - cron: '*/20 17-23,0-2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write    # status/ 기록 커밋
+  actions: write     # collect-editorials.yml dispatch / pages build 요청
+  issues: write      # 3회 연속 미게시 시 알림 이슈 생성·자동 종료
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 신선도 판정
+        id: hc
+        run: |
+          set -u
+          DAY=$(TZ=Asia/Seoul date +%F)
+          echo "day=$DAY" >> "$GITHUB_OUTPUT"
+          if python3 tools/health_check.py --day "$DAY" --types editorial,speech,column > /tmp/hc.json; then
+            echo "state=ok" >> "$GITHUB_OUTPUT"
+          else
+            echo "state=stale" >> "$GITHUB_OUTPUT"
+          fi
+          cat /tmp/hc.json
+
+      - name: 부족분 재수집 트리거 + 배포 확정 요청
+        if: steps.hc.outputs.state == 'stale'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          REPO="${{ github.repository }}"
+          BUSY=$(gh run list --repo "$REPO" --workflow collect-editorials.yml --limit 10 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "${BUSY:-0}" -gt 0 ]; then
+            echo "실행 중이거나 대기 중인 수집 잡 ${BUSY}건 — 이번 트리거는 생략"
+          else
+            echo "수집 워크플로를 dispatch 합니다"
+            gh api -X POST "repos/$REPO/actions/workflows/collect-editorials.yml/dispatches" -f ref=main || echo "::warning::dispatch 실패 — 다음 점검(20분 뒤)에서 다시 시도합니다"
+          fi
+          gh api -X POST "repos/$REPO/pages/builds" >/dev/null 2>&1 || true
+
+      - name: 상태 기록 (변화가 있을 때만 커밋)
+        run: |
+          set -u
+          DAY="${{ steps.hc.outputs.day }}"
+          STATE="${{ steps.hc.outputs.state }}"
+          mkdir -p status
+          PREV_STATE=$(jq -r '.state // ""' status/latest.json 2>/dev/null || echo "")
+          PREV_MISSES=$(jq -r '.misses // 0' status/misses.json 2>/dev/null || echo 0)
+          if [ "$STATE" = "stale" ]; then
+            if [ "$PREV_STATE" = "stale" ]; then MISSES=$((PREV_MISSES + 1)); else MISSES=1; fi
+          else
+            MISSES=0
+          fi
+          if [ "$STATE" = "$PREV_STATE" ] && [ "$MISSES" = "$PREV_MISSES" ]; then
+            echo "상태 변화 없음 ($STATE, 연속 ${MISSES}회) — 기록 생략"
+          else
+            cp /tmp/hc.json status/latest.json
+            jq -n --arg d "$DAY" --argjson m "$MISSES" --arg t "$(date -u +%FT%TZ)" '{day:$d, misses:$m, updated:$t}' > status/misses.json
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add status
+            if git diff --cached --quiet; then
+              echo "변화 없음"
+            else
+              git commit -m "감시 상태 $DAY ($STATE, 연속 ${MISSES}회)"
+              git push || { git pull --rebase --autostash && git push; } || echo "::warning::상태 커밋 push 실패"
+            fi
+          fi
+
+      - name: 3회 연속 미게시면 이슈로 알리고, 복구되면 자동 종료
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          REPO="${{ github.repository }}"
+          DAY="${{ steps.hc.outputs.day }}"
+          STATE="${{ steps.hc.outputs.state }}"
+          MISSES=$(jq -r '.misses // 0' status/misses.json 2>/dev/null || echo 0)
+          OPEN=$(gh issue list --repo "$REPO" --state open --search '자동수집 in:title' --json number --jq '.[].number' 2>/dev/null || echo "")
+          COUNT=$(echo "$OPEN" | grep -c . || true)
+          if [ "$STATE" = "stale" ] && [ "$MISSES" -ge 3 ]; then
+            if [ "$COUNT" -eq 0 ]; then
+              gh issue create --repo "$REPO" --title "[자동수집] $DAY 자료가 게시되지 않았습니다" --body "감시 워크플로가 20분 간격으로 확인했지만 $DAY 자료가 공개 URL에 없습니다 (연속 ${MISSES}회). Actions 탭의 '사설 자동수집' 실행 로그와 '수집 감시' 로그를 확인하세요. 자료가 복구되면 이 이슈는 감시 워크플로가 자동으로 닫습니다." || echo "::warning::이슈 생성 실패"
+            else
+              echo "이미 열린 알림 이슈 있음: $OPEN"
+            fi
+          elif [ "$STATE" = "ok" ] && [ "$COUNT" -gt 0 ]; then
+            for n in $OPEN; do
+              gh issue close "$n" --repo "$REPO" --comment "$DAY 자료가 정상 게시되어 자동 종료합니다." || true
+            done
+          else
+            echo "알림 조건 아님 (state=$STATE, 연속 ${MISSES}회)"
+          fi
