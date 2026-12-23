@@ -1,0 +1,32 @@
+{
+ "day": "2026-12-23",
+ "checked_at": "2026-12-23T11:34:38+09:00",
+ "pages_base": "https://joseeyco.github.io/soridam",
+ "types": {
+  "editorial": {
+   "path": "data/2026-12-23.json",
+   "source": "pages",
+   "count": 10,
+   "ok": true,
+   "incomplete": false,
+   "expect": 10
+  },
+  "speech": {
+   "path": "data/speech/2026-12-23.json",
+   "source": "pages",
+   "count": 10,
+   "ok": true,
+   "incomplete": false,
+   "expect": 1
+  },
+  "column": {
+   "path": "data/column/2026-12-23.json",
+   "source": "pages",
+   "count": 10,
+   "ok": true,
+   "incomplete": false,
+   "expect": 1
+  }
+ },
+ "state": "ok"
+}
