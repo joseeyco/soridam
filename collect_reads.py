@@ -526,9 +526,12 @@ def main():
         # 논설체 미수집은 절대 조용히 넘어가지 않게 한다 — run을 실패로 표시해 즉시 드러나게 한다.
         print("::error::논설체 수집 실패 — 오늘자 논설체가 0편입니다. 로그의 'column FAIL' / 'bing err' 항목을 확인하세요.",
               file=sys.stderr, flush=True)
+    # 2026-12-24: 연설체는 대통령 자료실·기록관 등록에 의존하므로 매일 10편이 보장되지 않는다.
+    #   부족한 날은 run을 실패로 만들지 않고 그 날은 비워 둔다 — 사설·논설만이라도 항상 게시된다.
+    #   논설체(신문사 수집)는 매일 반드시 있어야 한다는 가정이므로 0편일 때만 실패 처리를 유지한다.
     if remaining('speech')>0:
-        print(f"::error::연설체 {remaining('speech')}편 부족 — 허용 대통령 풀에서 10편을 채우지 못했습니다.", file=sys.stderr, flush=True)
-    sys.exit(0 if (n_c > 0 and remaining('speech')==0) else 1)
+        print(f"::warning::연설체 {remaining('speech')}편 부족 — 오늘은 수집된 만큼만 게시하고 나머지는 비워 둡니다.", file=sys.stderr, flush=True)
+    sys.exit(0 if n_c > 0 else 1)
 
 
 if __name__ == '__main__':
