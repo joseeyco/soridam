@@ -1,14 +1,15 @@
 {
  "day": "2026-12-28",
- "checked_at": "2026-12-28T01:41:46+09:00",
+ "checked_at": "2026-12-28T06:07:33+09:00",
  "pages_base": "https://joseeyco.github.io/soridam",
  "types": {
   "editorial": {
    "path": "data/2026-12-28.json",
-   "source": "",
-   "count": 0,
-   "ok": false,
-   "error": "HTTPError: HTTP Error 404: Not Found"
+   "source": "pages",
+   "count": 10,
+   "ok": true,
+   "incomplete": false,
+   "expect": 10
   },
   "speech": {
    "path": "data/speech/2026-12-28.json",
