@@ -1,32 +1,29 @@
 {
- "day": "2026-12-29",
- "checked_at": "2026-12-29T18:53:49+09:00",
+ "day": "2026-12-30",
+ "checked_at": "2026-12-30T02:56:25+09:00",
  "pages_base": "https://joseeyco.github.io/soridam",
  "types": {
   "editorial": {
-   "path": "data/2026-12-29.json",
-   "source": "pages",
-   "count": 10,
-   "ok": true,
-   "incomplete": false,
-   "expect": 10
+   "path": "data/2026-12-30.json",
+   "source": "",
+   "count": 0,
+   "ok": false,
+   "error": "HTTPError: HTTP Error 404: Not Found"
   },
   "speech": {
-   "path": "data/speech/2026-12-29.json",
-   "source": "pages",
-   "count": 10,
-   "ok": true,
-   "incomplete": false,
-   "expect": 1
+   "path": "data/speech/2026-12-30.json",
+   "source": "",
+   "count": 0,
+   "ok": false,
+   "error": "HTTPError: HTTP Error 404: Not Found"
   },
   "column": {
-   "path": "data/column/2026-12-29.json",
-   "source": "pages",
-   "count": 10,
-   "ok": true,
-   "incomplete": false,
-   "expect": 1
+   "path": "data/column/2026-12-30.json",
+   "source": "",
+   "count": 0,
+   "ok": false,
+   "error": "HTTPError: HTTP Error 404: Not Found"
   }
  },
- "state": "ok"
+ "state": "stale"
 }
