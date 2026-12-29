@@ -1265,5 +1265,105 @@
   "src": "audio/tts/2026-12-27_290.opus",
   "base": 333,
   "prov": "google"
+ },
+ "2026-12-28_291": {
+  "src": "audio/tts/2026-12-28_291.opus",
+  "base": 343,
+  "prov": "google"
+ },
+ "2026-12-28_292": {
+  "src": "audio/tts/2026-12-28_292.opus",
+  "base": 340,
+  "prov": "google"
+ },
+ "2026-12-28_293": {
+  "src": "audio/tts/2026-12-28_293.opus",
+  "base": 336,
+  "prov": "google"
+ },
+ "2026-12-28_294": {
+  "src": "audio/tts/2026-12-28_294.opus",
+  "base": 332,
+  "prov": "google"
+ },
+ "2026-12-28_295": {
+  "src": "audio/tts/2026-12-28_295.opus",
+  "base": 350,
+  "prov": "google"
+ },
+ "2026-12-28_296": {
+  "src": "audio/tts/2026-12-28_296.opus",
+  "base": 335,
+  "prov": "google"
+ },
+ "2026-12-28_297": {
+  "src": "audio/tts/2026-12-28_297.opus",
+  "base": 329,
+  "prov": "google"
+ },
+ "2026-12-28_298": {
+  "src": "audio/tts/2026-12-28_298.opus",
+  "base": 353,
+  "prov": "google"
+ },
+ "2026-12-28_299": {
+  "src": "audio/tts/2026-12-28_299.opus",
+  "base": 341,
+  "prov": "google"
+ },
+ "2026-12-28_300": {
+  "src": "audio/tts/2026-12-28_300.opus",
+  "base": 330,
+  "prov": "google"
+ },
+ "2026-12-29_301": {
+  "src": "audio/tts/2026-12-29_301.opus",
+  "base": 335,
+  "prov": "google"
+ },
+ "2026-12-29_302": {
+  "src": "audio/tts/2026-12-29_302.opus",
+  "base": 336,
+  "prov": "google"
+ },
+ "2026-12-29_303": {
+  "src": "audio/tts/2026-12-29_303.opus",
+  "base": 337,
+  "prov": "google"
+ },
+ "2026-12-29_304": {
+  "src": "audio/tts/2026-12-29_304.opus",
+  "base": 349,
+  "prov": "google"
+ },
+ "2026-12-29_305": {
+  "src": "audio/tts/2026-12-29_305.opus",
+  "base": 340,
+  "prov": "google"
+ },
+ "2026-12-29_306": {
+  "src": "audio/tts/2026-12-29_306.opus",
+  "base": 334,
+  "prov": "google"
+ },
+ "2026-12-29_307": {
+  "src": "audio/tts/2026-12-29_307.opus",
+  "base": 322,
+  "prov": "google"
+ },
+ "2026-12-29_308": {
+  "src": "audio/tts/2026-12-29_308.opus",
+  "base": 335,
+  "prov": "google"
+ },
+ "2026-12-29_309": {
+  "src": "audio/tts/2026-12-29_309.opus",
+  "base": 332,
+  "prov": "google"
+ },
+ "2026-12-29_310": {
+  "src": "audio/tts/2026-12-29_310.opus",
+  "base": 358,
+  "prov": "google"
  }
 }
